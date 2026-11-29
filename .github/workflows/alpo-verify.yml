@@ -1,43 +1,32 @@
-# Verification of the vendored alpo.ge Lean tree, a claimed proof of RH and GRH
-# (vendor/alpo; see vendor/alpo/README.md for where the code comes from).
+# Verification of the vendored proof of RH and GRH for Dirichlet L-functions: the community
+# edition leanprover-community/riemann-hypothesis, vendored in vendor/alpo/riemann-hypothesis
+# (see vendor/alpo/README.md). The proof is Levent Alpöge's, with Claude.
 #
 # Manual trigger only, like CI: Actions tab -> "alpo-verify" -> "Run workflow", or
 # `gh workflow run alpo-verify`.
 #
-#  * provenance: on a standard runner, a few minutes. Downloads the 14 published parts again,
-#    checks them against vendor/alpo/SHA256SUMS, checks that vendor/alpo/lean is byte-identical
-#    to the archive, and runs the static scan.
-#  * analytic: on a standard runner, minutes. Compiles in full 118 tree modules, all importing
-#    only Mathlib: the analytic half of the proof (Deduction.zeroFree_of_rpow_window) and the
-#    truncated explicit formula with the zero count in unit windows (explicitFormula_closed,
-#    zerosWindow_closed). Then the 28 modules of this repository they need
-#    (vendor/alpo/tools/repo_closure.py), and two bridges. vendor/alpo/AnalyticBridge.lean: a
-#    one-sided window bound on the smoothed prime sum implies ZetaForm, ZetaStripForm and EtaForm
-#    (what remains unchecked by CI is that bound itself); and, unconditionally, no such bound
-#    holds with an exponent below 1/2. vendor/alpo/VonKoch.lean: von Koch's theorem,
-#    ZetaForm -> ChebyshevBoundForm, hence ChebyshevBoundForm <-> ZetaForm.
-#  * build-verify: compiles all 175,187 modules (measured: about 240-360 core-hours and 60-80 GB
-#    of build output, far beyond a standard runner's 6 hours and 14 GB of disk), then checks
-#    the statements and axioms (Verify.lean), checks them against this repository's statements
-#    (Bridge.lean), and optionally replays every declaration in the kernel. It runs only when
-#    the repository variable ALPO_RUNNER names a runner big enough. A self-hosted runner is
-#    recommended (jobs may run up to 5 days, and the build directory survives between runs so
-#    an interrupted build resumes): at least 32 cores, 128 GB of RAM and 150 GB of free disk.
-#    Never `lake build` the tree: Lake v4.33 cannot cap its parallelism (vendor/alpo/README.md).
+#  * provenance: seconds. scripts/vendor_provenance.sh --remote checks that each vendored
+#    snapshot is byte for byte the tree of its pinned upstream commit, and fetches that commit
+#    to confirm the tree upstream.
+#  * build: builds the tree from source on a standard runner. Only Mathlib's own prebuilt cache
+#    is used (`lake exe mathlib/cache get`). The project's cache is not used, because its own
+#    CACHE.md says that cache verifies nothing. So the tree's modules and the Tau Ceti modules
+#    it imports are compiled here. Then it fails if the build log contains a `sorry`, and
+#    vendor/alpo/tools/check.sh compiles vendor/alpo/Check.lean, which requires the five
+#    theorems to use only propext, Classical.choice and Quot.sound.
+#    With the input use_cache, the project's cache (`lake exe cache get`, which runs the tree's
+#    own scripts) is used instead: a quick check of the wiring, not a verification.
+#    Never build the tree locally (vendor/alpo/README.md).
 name: alpo-verify
 
 on:
   workflow_dispatch:
     inputs:
-      jobs:
-        description: "Parallel lean processes for the build (empty: half the runner's CPUs)"
-        required: false
-        default: ""
-      kernel_replay:
-        description: "Also run leanchecker --fresh Main (very long, needs a lot of RAM)"
+      use_cache:
+        description: "Use the project's prebuilt cache (wiring check only, not a verification)"
         type: boolean
         required: false
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -49,91 +38,61 @@ concurrency:
 jobs:
   provenance:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Provenance (download, hashes, byte-identical tree)
-        run: bash vendor/alpo/tools/provenance.sh
+      - name: Vendored snapshots against their upstream commits
+        run: bash scripts/vendor_provenance.sh --remote
 
-      - name: Static scan
-        run: bash vendor/alpo/tools/scan.sh
-
-  analytic:
+  build:
+    needs: provenance
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
+    env:
+      TREE: vendor/alpo/riemann-hypothesis
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install elan and the toolchain
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h /
+
+      - name: Install elan and the tree's toolchain
         run: |
           set -euo pipefail
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
             | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          "$HOME/.elan/bin/elan" toolchain install "$(cat vendor/alpo/lean/lean-toolchain)"
+          "$HOME/.elan/bin/elan" toolchain install "$(cat "$TREE/lean-toolchain")"
 
-      - name: Mathlib's prebuilt cache (for the tree)
-        working-directory: vendor/alpo/lean
+      - name: Mathlib's prebuilt cache only
+        if: ${{ !inputs.use_cache }}
+        working-directory: ${{ env.TREE }}
+        run: lake exe mathlib/cache get
+
+      - name: The project's prebuilt cache (wiring check only)
+        if: ${{ inputs.use_cache }}
+        working-directory: ${{ env.TREE }}
         run: lake exe cache get
 
-      - name: Analytic half and explicit formula (118 tree modules, 28 repository modules, two bridges)
-        env:
-          JOBS: "2"
-        run: bash vendor/alpo/tools/analytic.sh
-
-  build-verify:
-    needs: provenance
-    if: ${{ vars.ALPO_RUNNER != '' }}
-    runs-on: ${{ vars.ALPO_RUNNER }}
-    timeout-minutes: 7200
-    steps:
-      - name: Checkout (keep vendor/alpo/lean/.lake, so an interrupted build resumes)
-        uses: actions/checkout@v4
-        with:
-          clean: false
-
-      - name: Install elan and the toolchain
+      - name: Build the tree
+        working-directory: ${{ env.TREE }}
         run: |
           set -euo pipefail
-          if ! command -v elan >/dev/null && [ ! -x "$HOME/.elan/bin/elan" ]; then
-            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-              | sh -s -- -y --default-toolchain none
-          fi
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          "$HOME/.elan/bin/elan" toolchain install "$(cat vendor/alpo/lean/lean-toolchain)"
-
-      - name: Mathlib's prebuilt cache (for the tree and for this repository)
-        run: |
-          set -euo pipefail
-          (cd vendor/alpo/lean && lake exe cache get)
-          lake exe cache get
-
-      - name: Build the tree (capped parallelism, watchdog, resumable)
-        env:
-          JOBS: ${{ inputs.jobs }}
-        run: |
-          set -euo pipefail
-          if [ -n "$JOBS" ]; then
-            case "$JOBS" in (*[!0-9]*) echo "jobs must be a number"; exit 1 ;; esac
-            python3 -I vendor/alpo/tools/build.py --root vendor/alpo/lean --jobs "$JOBS"
-          else
-            python3 -I vendor/alpo/tools/build.py --root vendor/alpo/lean
+          log="$RUNNER_TEMP/build.log"
+          lake build 2>&1 | tee "$log"
+          echo "modules compiled here (Built lines): $(grep -c ' Built ' "$log" || true)"
+          echo "source files under src: $(find src -name '*.lean' | wc -l)"
+          df -h /
+          if grep -q "declaration uses 'sorry'" "$log"; then
+            echo "FAILED: the build log contains a sorry"
+            exit 1
           fi
 
-      - name: Statements and axioms (Verify.lean)
-        working-directory: vendor/alpo/lean
-        run: lake env lean ../Verify.lean
-
-      - name: Against this repository's statements (Bridge.lean)
-        run: |
-          set -euo pipefail
-          lake build RiemannHypothesis.Main
-          bash vendor/alpo/tools/bridge.sh
-
-      - name: Kernel replay (leanchecker --fresh Main)
-        if: ${{ inputs.kernel_replay }}
-        working-directory: vendor/alpo/lean
-        run: lake env leanchecker --fresh Main
+      - name: Statements and axioms (vendor/alpo/Check.lean)
+        run: bash vendor/alpo/tools/check.sh

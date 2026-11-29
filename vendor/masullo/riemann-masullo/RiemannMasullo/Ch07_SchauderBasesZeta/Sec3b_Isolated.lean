@@ -1,0 +1,4221 @@
+module
+
+public import RiemannMasullo.Ch07_SchauderBasesZeta.Sec3b
+import RiemannMasullo.ForMathlib.NumberTheory.NumberField.Completion.FinitePlace
+import RiemannMasullo.ForMathlib.NumberTheory.LinearFormsInLogarithms
+import RiemannMasullo.ForMathlib.NumberTheory.Transcendental.BakerCoreBridge
+public import Mathlib.Analysis.SpecialFunctions.Complex.Circle
+public import Mathlib.NumberTheory.NumberField.Cyclotomic.Ideal
+public import Mathlib.NumberTheory.Real.Irrational
+public import Mathlib.NumberTheory.Transcendental.Liouville.Basic
+public import Mathlib.RingTheory.PicardGroup
+public import Mathlib.NumberTheory.Padics.PadicVal.Basic
+import Mathlib.Analysis.Complex.IsIntegral
+import Mathlib.Analysis.Real.Pi.Bounds
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
+import Mathlib.LinearAlgebra.Matrix.Charpoly.Minpoly
+import Mathlib.NumberTheory.Cyclotomic.Gal
+import Mathlib.NumberTheory.DiophantineApproximation.Basic
+import Mathlib.NumberTheory.NumberField.ClassNumber
+import Mathlib.NumberTheory.NumberField.Cyclotomic.Embeddings
+import Mathlib.RingTheory.Polynomial.RationalRoot
+import Mathlib.RingTheory.ZMod
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
+import Mathlib.Topology.Instances.AddCircle.DenseSubgroup
+
+/-! # A quartic benchmark for the shifted Euler-factor estimate
+
+Issue #7336 concerns the single-place estimate in the reconstruction of Theorem 7.3.3.4
+(pp. 360–363), with the coefficient change on p. 349. We verify the quartic prime data,
+the explicit phases and their pole-lattice behavior, and a necessary bound for
+squared-height records. The mixed two-place estimate uses the Baker–Wüstholz bound for
+three fixed logarithms, proved from the Baker core (`Baker.bakerCoreExists`).
+-/
+
+@[expose] public noncomputable section
+
+namespace RiemannMasullo.Isolated
+
+open Filter Ideal NumberField Set
+open scoped ComplexConjugate NNReal NumberField Topology
+
+/-! ## Quartic prime data -/
+
+local notation "F₈" => CyclotomicField 8 ℚ
+
+private theorem quarticBenchmark_finrank : Module.finrank ℚ F₈ = 4 := by
+  let : IsCyclotomicExtension {8} ℚ F₈ := CyclotomicField.isCyclotomicExtension 8 ℚ
+  rw [IsCyclotomicExtension.Rat.finrank 8 F₈]
+  decide
+
+private theorem quarticBenchmark_primeSplitting (p f : ℕ) [Fact p.Prime]
+    (hp : ¬ p ∣ 8) (hf : orderOf (p : ZMod 8) = f) :
+    let P : Ideal ℤ := Ideal.span {(p : ℤ)}
+    (P.primesOver (𝓞 F₈)).ncard * f = 4 ∧
+      ∀ Q ∈ P.primesOver (𝓞 F₈), Q.absNorm = p ^ f := by
+  let P : Ideal ℤ := Ideal.span {(p : ℤ)}
+  change (P.primesOver (𝓞 F₈)).ncard * f = 4 ∧ _
+  have : IsCyclotomicExtension {8} ℚ F₈ := CyclotomicField.isCyclotomicExtension 8 ℚ
+  have : P.IsMaximal := Int.ideal_span_isMaximal_of_prime p
+  let : Fintype (P.primesOver (𝓞 F₈)) := (IsDedekindDomain.primesOver_finite P (𝓞 F₈)).fintype
+  have hinertia (Q : P.primesOver (𝓞 F₈)) : Q.val.inertiaDeg ℤ = f := by
+    have := Q.property.1
+    have := Q.property.2
+    exact (IsCyclotomicExtension.Rat.inertiaDeg_eq_of_not_dvd p F₈ Q.val hp).trans hf
+  have hram (Q : P.primesOver (𝓞 F₈)) : Q.val.ramificationIdx ℤ = 1 := by
+    have := Q.property.1
+    have := Q.property.2
+    exact IsCyclotomicExtension.Rat.ramificationIdx_eq_of_not_dvd p F₈ Q.val hp
+  have hs := Ideal.sum_ramification_inertia_eq_finrank P (𝓞 F₈)
+  simp only [hinertia, hram, one_mul, Finset.sum_const, Finset.card_univ, smul_eq_mul,
+    RingOfIntegers.rank, quarticBenchmark_finrank, Set.fintypeCard_eq_ncard] at hs
+  refine ⟨hs, ?_⟩
+  intro Q hQ
+  have := hQ.1
+  have := hQ.2
+  rw [← Ideal.natAbs_pow_inertiaDeg (p : ℤ) Q, Int.natAbs_natCast, hinertia ⟨Q, hQ⟩]
+
+/-- The two primary places in the quartic benchmark have residue size 49. -/
+theorem quarticBenchmark_primes_over_seven :
+    let P : Ideal ℤ := Ideal.span {(7 : ℤ)}
+    (P.primesOver (𝓞 F₈)).ncard = 2 ∧
+      ∀ Q ∈ P.primesOver (𝓞 F₈), Q.absNorm = 49 := by
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have ho : orderOf ((7 : ℕ) : ZMod 8) = 2 := orderOf_eq_prime (by decide) (by decide)
+  obtain ⟨hcard, hnorm⟩ := quarticBenchmark_primeSplitting 7 2 (by decide) ho
+  change ((Ideal.span {(7 : ℤ)}).primesOver (𝓞 F₈)).ncard * 2 = 4 at hcard
+  exact ⟨by omega, hnorm⟩
+
+/-- The outside prime in the quartic benchmark has four places of residue size 17. -/
+theorem quarticBenchmark_primes_over_seventeen :
+    let P : Ideal ℤ := Ideal.span {(17 : ℤ)}
+    (P.primesOver (𝓞 F₈)).ncard = 4 ∧
+      ∀ Q ∈ P.primesOver (𝓞 F₈), Q.absNorm = 17 := by
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  have ho : orderOf ((17 : ℕ) : ZMod 8) = 1 := by
+    rw [show ((17 : ℕ) : ZMod 8) = 1 by decide, orderOf_one]
+  obtain ⟨hcard, hnorm⟩ := quarticBenchmark_primeSplitting 17 1 (by decide) ho
+  exact ⟨by simpa using hcard, by simpa using hnorm⟩
+
+/-- The quartic benchmark has class number one. The Minkowski bound is below three, and
+the unique prime over two is generated by the difference of a primitive eighth root and one. -/
+theorem quarticBenchmark_classNumber : NumberField.classNumber F₈ = 1 := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  let : IsCyclotomicExtension {8} ℚ F₈ := CyclotomicField.isCyclotomicExtension 8 ℚ
+  let : IsCyclotomicExtension {2 ^ (2 + 1)} ℚ F₈ := inferInstanceAs
+    (IsCyclotomicExtension {8} ℚ F₈)
+  have hdisc : NumberField.discr F₈ = 256 := by
+    simpa using IsCyclotomicExtension.Rat.discr_prime_pow_succ 2 2 F₈
+  have hcomplex : NumberField.InfinitePlace.nrComplexPlaces F₈ = 2 := by
+    rw [IsCyclotomicExtension.Rat.nrComplexPlaces_eq_totient_div_two 8]
+    decide
+  have hM : (4 / Real.pi) ^ NumberField.InfinitePlace.nrComplexPlaces F₈ *
+      ((Nat.factorial (Module.finrank ℚ F₈) : ℝ) / (Module.finrank ℚ F₈ : ℝ) ^
+        Module.finrank ℚ F₈ * Real.sqrt |(NumberField.discr F₈ : ℝ)|) < 3 := by
+    rw [hdisc, hcomplex, quarticBenchmark_finrank]
+    have hs : Real.sqrt 256 = 16 := by rw [show (256 : ℝ) = 16 ^ 2 by norm_num]; simp
+    norm_num [Nat.factorial, div_pow, hs]
+    field_simp [Real.pi_ne_zero]
+    nlinarith [Real.pi_gt_three, sq_nonneg (Real.pi - 3)]
+  apply NumberField.classNumber_eq_one_iff.mpr
+  apply NumberField.RingOfIntegers.isPrincipalIdealRing_of_isPrincipal_of_pow_le_of_mem_primesOver_of_mem_Icc
+  intro p hp hpPrime P hP _
+  have hfloor := (Nat.floor_lt' (by decide : 3 ≠ 0)).mpr hM
+  have hpLe := (Finset.mem_Icc.mp hp).2
+  have hpLower := hpPrime.two_le
+  have hpTwo : p = 2 := by omega
+  subst p
+  have := hP.1
+  have := hP.2
+  let ζ := IsCyclotomicExtension.zeta 8 ℚ F₈
+  have hζ : IsPrimitiveRoot ζ (2 ^ (2 + 1)) := IsCyclotomicExtension.zeta_spec 8 ℚ F₈
+  rw [IsCyclotomicExtension.Rat.eq_span_zeta_sub_one_of_liesOver 2 2 F₈ hζ P]
+  exact ⟨_, rfl⟩
+
+/-- The Picard group is trivial at every stage of the quartic benchmark. -/
+theorem quarticBenchmark_sInteger_picard (S : Set (IsDedekindDomain.HeightOneSpectrum (𝓞 F₈))) :
+    Subsingleton (CommRing.Pic (Set.integer S F₈)) := by
+  let R := 𝓞 F₈
+  let A := Set.integer S F₈
+  let M := Localization.submonoid S
+  have : IsPrincipalIdealRing R := NumberField.classNumber_eq_one_iff.mp quarticBenchmark_classNumber
+  have : IsPrincipalIdealRing A := ⟨fun I ↦ by
+    rw [← IsLocalization.map_under M A I]
+    exact (IsPrincipalIdealRing.principal (I.under R)).map_ringHom (algebraMap R A)⟩
+  infer_instance
+
+private theorem quarticBenchmark_zeta_reduction {ζ : 𝓞 F₈} (hζ : IsPrimitiveRoot ζ 8)
+    (t : ZMod 17) (ht : t ^ 4 + 1 = 0) :
+    ∃ φ : (𝓞 F₈) →ₐ[ℤ] ZMod 17, φ ζ = t := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have : IsCyclotomicExtension {2 ^ (2 + 1)} ℚ F₈ :=
+    CyclotomicField.isCyclotomicExtension 8 ℚ
+  have hζ' : IsPrimitiveRoot (algebraMap (𝓞 F₈) F₈ ζ) (2 ^ (2 + 1)) :=
+    hζ.map_of_injective RingOfIntegers.coe_injective
+  let pb := hζ'.integralPowerBasisOfPrimePow
+  have hgen : pb.gen = ζ := by
+    dsimp [pb]
+    rw [IsPrimitiveRoot.integralPowerBasisOfPrimePow_gen]
+    exact IsPrimitiveRoot.toInteger_coe hζ'
+  have hmin : Polynomial.cyclotomic (2 ^ (2 + 1)) ℤ = minpoly ℤ ζ :=
+    (Polynomial.cyclotomic_eq_minpoly hζ' (by decide)).trans
+      (minpoly.algebraMap_eq RingOfIntegers.coe_injective ζ)
+  have hroot : Polynomial.aeval t (minpoly ℤ pb.gen) = 0 := by
+    rw [hgen, ← hmin,
+      Polynomial.cyclotomic_prime_pow_eq_geom_sum Nat.prime_two]
+    simpa [Finset.sum_range_succ, add_comm] using ht
+  exact ⟨pb.lift t hroot, hgen ▸ pb.lift_gen t hroot⟩
+
+private theorem quarticBenchmark_ker_mem_primesOver (φ : (𝓞 F₈) →ₐ[ℤ] ZMod 17) :
+    RingHom.ker φ ∈ (Ideal.span {(17 : ℤ)}).primesOver (𝓞 F₈) := by
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  refine ⟨RingHom.ker_isPrime φ, ⟨?_⟩⟩
+  change Ideal.span {((17 : ℕ) : ℤ)} =
+    (RingHom.ker φ.toRingHom).comap (algebraMap ℤ (𝓞 F₈))
+  rw [RingHom.comap_ker, ← ZMod.ker_intCastRingHom 17]
+  congr 1
+  ext x
+  simp
+
+private theorem quarticBenchmark_generatorNorm {ζ : 𝓞 F₈} (hζ : IsPrimitiveRoot ζ 8) :
+    (Ideal.span {2 + ζ}).absNorm = 17 ∧ (Ideal.span {2 - ζ}).absNorm = 17 := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have : IsCyclotomicExtension {2 ^ (2 + 1)} ℚ F₈ :=
+    CyclotomicField.isCyclotomicExtension 8 ℚ
+  have hζ' : IsPrimitiveRoot (algebraMap (𝓞 F₈) F₈ ζ) (2 ^ (2 + 1)) :=
+    hζ.map_of_injective RingOfIntegers.coe_injective
+  let pb := hζ'.integralPowerBasisOfPrimePow
+  have hgen : pb.gen = ζ := by
+    dsimp [pb]
+    rw [IsPrimitiveRoot.integralPowerBasisOfPrimePow_gen]
+    exact IsPrimitiveRoot.toInteger_coe hζ'
+  have hmin : minpoly ℤ pb.gen = Polynomial.X ^ 4 + 1 := by
+    have hc : Polynomial.cyclotomic (2 ^ (2 + 1)) ℤ = minpoly ℤ ζ :=
+      (Polynomial.cyclotomic_eq_minpoly hζ' (by decide)).trans
+        (minpoly.algebraMap_eq RingOfIntegers.coe_injective ζ)
+    rw [hgen, ← hc, Polynomial.cyclotomic_prime_pow_eq_geom_sum Nat.prime_two]
+    norm_num [Finset.sum_range_succ]
+    ring
+  have hdim : pb.dim = 4 := by
+    rw [← pb.natDegree_minpoly, hmin]
+    compute_degree
+    norm_num
+  let M := Algebra.leftMulMatrix pb.basis
+  have hchar (t : ℤ) : (Matrix.scalar _ t - M pb.gen).det = t ^ 4 + 1 := by
+    rw [← Matrix.eval_charpoly, charpoly_leftMulMatrix, hmin]
+    simp
+  have hscalar (t : ℤ) : M (t : 𝓞 F₈) = Matrix.scalar _ t := by
+    rw [← map_intCast (algebraMap ℤ (𝓞 F₈)) t, M.commutes]
+    ext i j
+    rw [Matrix.algebraMap_matrix_apply]
+    rfl
+  constructor
+  · rw [Ideal.absNorm_span_singleton, Algebra.norm_eq_matrix_det pb.basis, ← hgen]
+    change (M (2 + pb.gen)).det.natAbs = 17
+    have he : M (2 + pb.gen) = -(Matrix.scalar _ (-2 : ℤ) - M pb.gen) := by
+      rw [map_add, neg_sub, ← hscalar]
+      norm_num [sub_eq_add_neg, add_comm]
+    rw [he, Matrix.det_neg, Fintype.card_fin, hchar, hdim]
+    decide
+  · rw [Ideal.absNorm_span_singleton, Algebra.norm_eq_matrix_det pb.basis, ← hgen]
+    change (M (2 - pb.gen)).det.natAbs = 17
+    rw [map_sub, show M 2 = Matrix.scalar _ (2 : ℤ) from hscalar 2, hchar]
+    decide
+
+/-- Two distinct primes over seventeen select the indicated signs of the quadratic factors in
+the quartic benchmark. For a primitive eighth root `ζ`, the two quadratic generators are
+`ζ ^ 2` and `ζ + ζ ^ 3`. -/
+theorem quarticBenchmark_distinct_primes_over_seventeen {ζ : 𝓞 F₈}
+    (hζ : IsPrimitiveRoot ζ 8) :
+    let P : Ideal ℤ := Ideal.span {(17 : ℤ)}
+    ∃ Pplus Pminus : Ideal (𝓞 F₈),
+      Pplus ∈ P.primesOver (𝓞 F₈) ∧ Pminus ∈ P.primesOver (𝓞 F₈) ∧
+      Pplus ≠ Pminus ∧ (1 + 4 * ζ ^ 2) ∈ Pplus ∧ (1 + 4 * ζ ^ 2) ∈ Pminus ∧
+      (3 + 2 * (ζ + ζ ^ 3)) ∈ Pplus ∧ (3 - 2 * (ζ + ζ ^ 3)) ∈ Pminus ∧
+      Pplus = Ideal.span {2 + ζ} ∧ Pminus = Ideal.span {2 - ζ} := by
+  obtain ⟨φplus, hφplus⟩ := quarticBenchmark_zeta_reduction hζ 15 (by decide)
+  obtain ⟨φminus, hφminus⟩ := quarticBenchmark_zeta_reduction hζ 2 (by decide)
+  have hplus : (3 + 2 * (ζ + ζ ^ 3)) ∈ RingHom.ker φplus := by
+    simp only [RingHom.mem_ker, map_add, map_mul, map_ofNat, map_pow, hφplus]
+    decide
+  have hplus_not : (3 + 2 * (ζ + ζ ^ 3)) ∉ RingHom.ker φminus := by
+    simp only [RingHom.mem_ker, map_add, map_mul, map_ofNat, map_pow, hφminus]
+    decide
+  have normPrime (x : 𝓞 F₈) (hx : (Ideal.span {x}).absNorm = 17) :
+      (Ideal.span {x}).IsMaximal := by
+    have hprime : (Ideal.span {x}).IsPrime := Ideal.isPrime_of_irreducible_absNorm (by
+      rw [hx, Nat.irreducible_iff_prime]
+      decide)
+    apply hprime.isMaximal
+    intro hbot
+    rw [hbot, Ideal.absNorm_bot] at hx
+    contradiction
+  obtain ⟨hnormPlus, hnormMinus⟩ := quarticBenchmark_generatorNorm hζ
+  have hspanPlus : Ideal.span {2 + ζ} = RingHom.ker φplus :=
+    (normPrime _ hnormPlus).eq_of_le (quarticBenchmark_ker_mem_primesOver φplus).1.ne_top
+      (Ideal.span_singleton_le_iff_mem _ |>.mpr (by
+        simp only [RingHom.mem_ker, map_add, map_ofNat, hφplus]
+        decide))
+  have hspanMinus : Ideal.span {2 - ζ} = RingHom.ker φminus :=
+    (normPrime _ hnormMinus).eq_of_le (quarticBenchmark_ker_mem_primesOver φminus).1.ne_top
+      (Ideal.span_singleton_le_iff_mem _ |>.mpr (by
+        simp only [RingHom.mem_ker, map_sub, map_ofNat, hφminus]
+        decide))
+  refine ⟨_, _, quarticBenchmark_ker_mem_primesOver φplus,
+    quarticBenchmark_ker_mem_primesOver φminus, ?_, ?_, ?_, hplus, ?_,
+    hspanPlus.symm, hspanMinus.symm⟩
+  · intro h
+    exact hplus_not (h ▸ hplus)
+  · simp only [RingHom.mem_ker, map_add, map_one, map_mul, map_ofNat, map_pow, hφplus]
+    decide
+  · simp only [RingHom.mem_ker, map_add, map_one, map_mul, map_ofNat, map_pow, hφminus]
+    decide
+  · simp only [RingHom.mem_ker, map_sub, map_add, map_mul, map_ofNat, map_pow, hφminus]
+    decide
+
+/-! ## Finite places and stages -/
+
+section FiniteStages
+
+open IsDedekindDomain
+
+private theorem rationalPlace_under_int_eq_iff {F : Type*} [Field F] [NumberField F]
+    (v w : HeightOneSpectrum (𝓞 F)) :
+    v.under (𝓞 ℚ) = w.under (𝓞 ℚ) ↔ v.asIdeal.under ℤ = w.asIdeal.under ℤ := by
+  have hs : Function.Surjective (algebraMap ℤ (𝓞 ℚ)) := by
+    have hhom : algebraMap ℤ (𝓞 ℚ) = Rat.ringOfIntegersEquiv.symm.toRingHom :=
+      Subsingleton.elim _ _
+    rw [hhom]
+    exact Rat.ringOfIntegersEquiv.symm.surjective
+  constructor
+  · intro h
+    have := congrArg (fun y : HeightOneSpectrum (𝓞 ℚ) ↦ y.asIdeal.under ℤ) h
+    simpa only [HeightOneSpectrum.under_asIdeal, Ideal.under_under] using this
+  · intro h
+    apply HeightOneSpectrum.ext
+    apply Ideal.comap_injective_of_surjective _ hs
+    change ((v.asIdeal.under (𝓞 ℚ)).under ℤ) = ((w.asIdeal.under (𝓞 ℚ)).under ℤ)
+    rwa [Ideal.under_under, Ideal.under_under]
+
+local notation "V₈" => HeightOneSpectrum (𝓞 F₈)
+local notation "Vℚ" => HeightOneSpectrum (𝓞 ℚ)
+local notation "P₇" => (Ideal.span {(7 : ℤ)})
+local notation "P₁₇" => (Ideal.span {(17 : ℤ)})
+
+open scoped Classical in
+/-- Assemble the saturated stages over seven and seventeen and the selected four-place
+set from the two named primes in each fiber. -/
+theorem quarticFiniteStages (I J K L : Ideal (𝓞 F₈))
+    (hI : I ∈ (P₇).primesOver (𝓞 F₈)) (hJ : J ∈ (P₇).primesOver (𝓞 F₈))
+    (hK : K ∈ (P₁₇).primesOver (𝓞 F₈)) (hL : L ∈ (P₁₇).primesOver (𝓞 F₈))
+    (hIJ : I ≠ J) (hKL : K ≠ L) (hcard : ((P₇).primesOver (𝓞 F₈)).ncard = 2) :
+    ∃ (v₁ v₂ u₁ u₂ : V₈) (p q : Vℚ) (S : Finset V₈),
+      let S₀ : Finset V₈ := {v₁, v₂}
+      let T := S₀ ∪ {u₁, u₂}
+      v₁.asIdeal = I ∧ v₂.asIdeal = J ∧ u₁.asIdeal = K ∧ u₂.asIdeal = L ∧
+      v₁ ≠ v₂ ∧ u₁ ≠ u₂ ∧ p ≠ q ∧
+      v₁.under (𝓞 ℚ) = p ∧ v₂.under (𝓞 ℚ) = p ∧
+      u₁.under (𝓞 ℚ) = q ∧ u₂.under (𝓞 ℚ) = q ∧
+      IsSaturatedPlaceSet S₀ ∧ IsSaturatedPlaceSet S ∧ T ⊆ S ∧
+      sLocalPrimaryPlaces S p = S₀ ∧ sLocalPrimaryPlaces T p = S₀ ∧
+      T \ S₀ = {u₁, u₂} := by
+  classical
+  have h7bot : P₇ ≠ ⊥ := by simp
+  have h17bot : P₁₇ ≠ ⊥ := by simp
+  let v₁ : V₈ := ⟨I, hI.1, Ideal.ne_bot_of_mem_primesOver h7bot hI⟩
+  let v₂ : V₈ := ⟨J, hJ.1, Ideal.ne_bot_of_mem_primesOver h7bot hJ⟩
+  let u₁ : V₈ := ⟨K, hK.1, Ideal.ne_bot_of_mem_primesOver h17bot hK⟩
+  let u₂ : V₈ := ⟨L, hL.1, Ideal.ne_bot_of_mem_primesOver h17bot hL⟩
+  let p := v₁.under (𝓞 ℚ)
+  let q := u₁.under (𝓞 ℚ)
+  have h7 (v : V₈) : v.asIdeal ∈ (P₇).primesOver (𝓞 F₈) ↔ v.under (𝓞 ℚ) = p := by
+    rw [rationalPlace_under_int_eq_iff, hI.2.over.symm]
+    exact ⟨fun hv ↦ hv.2.over.symm, fun hv ↦ ⟨v.isPrime, ⟨hv.symm⟩⟩⟩
+  have h17 (v : V₈) : v.asIdeal ∈ (P₁₇).primesOver (𝓞 F₈) ↔ v.under (𝓞 ℚ) = q := by
+    rw [rationalPlace_under_int_eq_iff, hK.2.over.symm]
+    exact ⟨fun hv ↦ hv.2.over.symm, fun hv ↦ ⟨v.isPrime, ⟨hv.symm⟩⟩⟩
+  have hpq : p ≠ q := by
+    intro hpq
+    have hh := (rationalPlace_under_int_eq_iff v₁ u₁).mp hpq
+    have hEq : P₇ = P₁₇ := hI.2.over.trans (hh.trans hK.2.over.symm)
+    have hmem : (7 : ℤ) ∈ P₁₇ := hEq ▸ Ideal.mem_span_singleton_self 7
+    rw [Ideal.mem_span_singleton] at hmem
+    omega
+  have hv₁ : v₁.under (𝓞 ℚ) = p := rfl
+  have hv₂ : v₂.under (𝓞 ℚ) = p := (h7 v₂).mp hJ
+  have hu₁ : u₁.under (𝓞 ℚ) = q := rfl
+  have hu₂ : u₂.under (𝓞 ℚ) = q := (h17 u₂).mp hL
+  have h7f : ((P₇).primesOver (𝓞 F₈)).Finite := by
+    have : Fact (Nat.Prime 7) := ⟨by decide⟩
+    have : (P₇).IsMaximal := Int.ideal_span_isMaximal_of_prime 7
+    exact IsDedekindDomain.primesOver_finite P₇ (𝓞 F₈)
+  have h17f : ((P₁₇).primesOver (𝓞 F₈)).Finite := by
+    have : Fact (Nat.Prime 17) := ⟨by decide⟩
+    have : (P₁₇).IsMaximal := Int.ideal_span_isMaximal_of_prime 17
+    exact IsDedekindDomain.primesOver_finite P₁₇ (𝓞 F₈)
+  have hfull : ({I, J} : Set (Ideal (𝓞 F₈))) = (P₇).primesOver (𝓞 F₈) := by
+    apply Set.eq_of_subset_of_ncard_le _ _ h7f
+    · intro M hM
+      rcases hM with h | h
+      · exact h ▸ hI
+      · have he : M = J := h
+        exact he ▸ hJ
+    · rw [hcard, Set.ncard_pair_eq_two_iff.mpr hIJ]
+  let S₀ : Finset V₈ := {v₁, v₂}
+  let T : Finset V₈ := S₀ ∪ {u₁, u₂}
+  let Sset := HeightOneSpectrum.asIdeal ⁻¹'
+    ((P₇).primesOver (𝓞 F₈) ∪ (P₁₇).primesOver (𝓞 F₈))
+  have hSset : Sset.Finite := (h7f.union h17f).preimage
+    (fun _ _ _ _ he ↦ HeightOneSpectrum.ext he)
+  let S := hSset.toFinset
+  have hS (v : V₈) : v ∈ S ↔ v.under (𝓞 ℚ) = p ∨ v.under (𝓞 ℚ) = q := by
+    rw [Set.Finite.mem_toFinset]
+    change v.asIdeal ∈ (P₇).primesOver (𝓞 F₈) ∨ v.asIdeal ∈ (P₁₇).primesOver (𝓞 F₈) ↔ _
+    rw [h7, h17]
+  have hS₀ (v : V₈) : v ∈ S₀ ↔ v.under (𝓞 ℚ) = p := by
+    rw [← h7, ← hfull]
+    simp only [S₀, Finset.mem_insert, Finset.mem_singleton, Set.mem_insert_iff, Set.mem_singleton_iff]
+    exact or_congr (HeightOneSpectrum.ext_iff) (HeightOneSpectrum.ext_iff)
+  have hTS : T ⊆ S := by
+    intro v hv
+    rw [hS]
+    rw [Finset.mem_union] at hv
+    rcases hv with hv | hv
+    · exact Or.inl ((hS₀ v).mp hv)
+    · simp only [Finset.mem_insert, Finset.mem_singleton] at hv
+      rcases hv with rfl | rfl
+      · exact Or.inr hu₁
+      · exact Or.inr hu₂
+  have hS₀T : S₀ ⊆ T := Finset.subset_union_left
+  refine ⟨v₁, v₂, u₁, u₂, p, q, S, rfl, rfl, rfl, rfl,
+    (fun h ↦ hIJ (congrArg HeightOneSpectrum.asIdeal h)),
+    (fun h ↦ hKL (congrArg HeightOneSpectrum.asIdeal h)),
+    hpq, hv₁, hv₂, hu₁, hu₂, ?_, ?_, hTS, ?_, ?_, ?_⟩
+  · intro v w hv hw
+    exact (hS₀ w).mpr (hw.trans ((hS₀ v).mp hv))
+  · intro v w hv hw
+    exact (hS w).mpr (((hS v).mp hv).imp (hw.trans ·) (hw.trans ·))
+  · ext v
+    rw [mem_sLocalPrimaryPlaces, hS₀, hS]
+    exact ⟨And.right, fun h ↦ ⟨Or.inl h, h⟩⟩
+  · ext v
+    rw [mem_sLocalPrimaryPlaces, hS₀]
+    exact ⟨And.right, fun h ↦ ⟨hS₀T ((hS₀ v).mpr h), h⟩⟩
+  · ext v
+    change v ∈ T \ S₀ ↔ v ∈ ({u₁, u₂} : Finset V₈)
+    rw [Finset.mem_sdiff, Finset.mem_union]
+    refine ⟨fun h ↦ h.1.resolve_left h.2, fun h ↦ ⟨Or.inr h, ?_⟩⟩
+    intro hv
+    have hvp := (hS₀ v).mp hv
+    simp only [Finset.mem_insert, Finset.mem_singleton] at h
+    rcases h with rfl | rfl
+    · exact hpq (hvp.symm.trans hu₁)
+    · exact hpq (hvp.symm.trans hu₂)
+
+open scoped Classical in
+/-- An integral generator of a nonzero prime ideal has exponent one at that place
+and exponent zero at every other place. -/
+theorem valuation_prime_ideal_generator (F : Type*) [Field F] [NumberField F]
+    (v : HeightOneSpectrum (𝓞 F)) (x : 𝓞 F) (hx : v.asIdeal = Ideal.span {x}) :
+    ∀ w : HeightOneSpectrum (𝓞 F),
+      w.valuation F (algebraMap (𝓞 F) F x) =
+        if w = v then WithZero.exp (-1 : ℤ) else 1 := by
+  classical
+  have hx₀ : x ≠ 0 := by
+    intro h
+    exact v.ne_bot (by simpa [h] using hx)
+  intro w
+  rw [w.valuation_of_algebraMap]
+  by_cases h : w = v
+  · subst w
+    rw [ite_eq_left rfl, v.intValuation_singleton hx₀ hx]
+  · rw [ite_eq_right h, HeightOneSpectrum.intValuation_eq_one_iff]
+    intro hmem
+    have hle : v.asIdeal ≤ w.asIdeal := hx ▸ (w.asIdeal.span_singleton_le_iff_mem.mpr hmem)
+    exact h (HeightOneSpectrum.ext (v.isMaximal.eq_of_le w.isPrime.ne_top hle).symm)
+
+end FiniteStages
+
+/-! ## Secondary phases -/
+
+/-- The squared angular phase of `1 + 4i` over the Gaussian field. -/
+def quarticPhaseU : ℂ := ⟨161 / 289, -240 / 289⟩
+
+/-- The angular phase of `3 + 2√(-2)` over the other quadratic field. -/
+def quarticPhaseV : ℂ := ⟨1 / 17, (12 / 17) * Real.sqrt 2⟩
+
+/-- The outside phase for the first choice of place over seventeen. -/
+def quarticPhasePlus : ℂ := quarticPhaseU * quarticPhaseV
+
+/-- The outside phase for the second choice of place over seventeen. -/
+def quarticPhaseMinus : ℂ := quarticPhaseU / quarticPhaseV
+
+theorem quarticPhaseU_eq :
+    quarticPhaseU = ((1 + 4 * Complex.I) / (1 - 4 * Complex.I)) ^ 2 := by
+  apply Complex.ext <;>
+    norm_num [quarticPhaseU, pow_two, Complex.mul_re, Complex.mul_im, Complex.div_re,
+      Complex.div_im, Complex.normSq_apply]
+
+theorem quarticPhaseV_eq :
+    quarticPhaseV = (3 + 2 * (Real.sqrt 2 : ℂ) * Complex.I) /
+      (3 - 2 * (Real.sqrt 2 : ℂ) * Complex.I) := by
+  have hd : (3 - 2 * (Real.sqrt 2 : ℂ) * Complex.I) ≠ 0 := by
+    intro h
+    have hRe := congrArg Complex.re h
+    norm_num [Complex.mul_re] at hRe
+  apply (eq_div_iff hd).2
+  apply Complex.ext
+  · norm_num [quarticPhaseV, Complex.mul_re, Complex.mul_im]
+    nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+  · norm_num [quarticPhaseV, Complex.mul_re, Complex.mul_im]
+    ring
+
+theorem norm_quarticPhaseU : ‖quarticPhaseU‖ = 1 := by
+  have hs : Complex.normSq quarticPhaseU = 1 := by
+    norm_num [quarticPhaseU, Complex.normSq_apply]
+  rw [Complex.normSq_eq_norm_sq] at hs
+  nlinarith [norm_nonneg quarticPhaseU]
+
+theorem norm_quarticPhaseV : ‖quarticPhaseV‖ = 1 := by
+  have hs : Complex.normSq quarticPhaseV = 1 := by
+    norm_num [quarticPhaseV, Complex.normSq_apply]
+    nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+  rw [Complex.normSq_eq_norm_sq] at hs
+  nlinarith [norm_nonneg quarticPhaseV]
+
+theorem norm_quarticPhasePlus : ‖quarticPhasePlus‖ = 1 := by
+  simp [quarticPhasePlus, norm_quarticPhaseU, norm_quarticPhaseV]
+
+theorem norm_quarticPhaseMinus : ‖quarticPhaseMinus‖ = 1 := by
+  simp [quarticPhaseMinus, norm_quarticPhaseU, norm_quarticPhaseV]
+
+private theorem no_positive_pow_eq_one_of_trace {z : ℂ} (q : ℚ)
+    (htrace : z + conj z = (q : ℂ)) (hden : ¬∃ k : ℤ, (k : ℚ) = q) {n : ℕ} (hn : n ≠ 0)
+    (h : z ^ n = 1) : False := by
+  have hz : IsIntegral ℤ z := IsIntegral.of_pow (Nat.pos_of_ne_zero hn) (h ▸ isIntegral_one)
+  have hConj : (conj z) ^ n = 1 := by
+    simpa only [map_pow, map_one] using congrArg (starRingEnd ℂ) h
+  have hzConj : IsIntegral ℤ (conj z) :=
+    IsIntegral.of_pow (Nat.pos_of_ne_zero hn) (hConj ▸ isIntegral_one)
+  have hsum := hz.add hzConj
+  obtain ⟨k, hk⟩ := hsum.mem_range_ratCast_iff.mp ⟨q, htrace.symm⟩
+  have heq : (k : ℚ) = q := Rat.cast_injective (by push_cast; exact hk.trans htrace)
+  exact hden ⟨k, heq⟩
+
+private theorem zpow_eq_one_of_nonintegral_trace {z : ℂ} {q : ℚ}
+    (htrace : z + conj z = (q : ℂ)) (hden : ¬∃ k : ℤ, (k : ℚ) = q) {m : ℤ}
+    (hm : z ^ m = 1) : m = 0 := by
+  cases m with
+  | ofNat m =>
+    by_contra hzero
+    exact no_positive_pow_eq_one_of_trace _ htrace hden (n := m) (by simpa using hzero)
+      (by simpa using hm)
+  | negSucc m =>
+    exact (no_positive_pow_eq_one_of_trace _ htrace hden (Nat.succ_ne_zero m)
+      (by simpa [zpow_negSucc] using congrArg Inv.inv hm)).elim
+
+private theorem quarticPhaseU_zpow_eq_one {m : ℤ} (hm : quarticPhaseU ^ m = 1) : m = 0 := by
+  have htrace : quarticPhaseU + conj quarticPhaseU = ((322 / 289 : ℚ) : ℂ) := by
+    apply Complex.ext <;> norm_num [quarticPhaseU]
+  apply zpow_eq_one_of_nonintegral_trace htrace _ hm
+  rintro ⟨k, hk⟩
+  have he : k * 289 = 322 := by
+    exact_mod_cast (eq_div_iff (by norm_num : (289 : ℚ) ≠ 0)).mp hk
+  omega
+
+private theorem quarticPhaseV_zpow_eq_one {m : ℤ} (hm : quarticPhaseV ^ m = 1) : m = 0 := by
+  have htrace : quarticPhaseV + conj quarticPhaseV = ((2 / 17 : ℚ) : ℂ) := by
+    apply Complex.ext <;> norm_num [quarticPhaseV]
+  apply zpow_eq_one_of_nonintegral_trace htrace _ hm
+  rintro ⟨k, hk⟩
+  have he : k * 17 = 2 := by
+    exact_mod_cast (eq_div_iff (by norm_num : (17 : ℚ) ≠ 0)).mp hk
+  omega
+
+private def QuadraticCoordinates (d : ℝ) (z : ℂ) : Prop :=
+  ∃ a b : ℚ, z.re = a ∧ z.im = (b : ℝ) * d
+
+private theorem QuadraticCoordinates.mul {d : ℝ} {D : ℚ} (hd : d * d = (D : ℝ))
+    {z w : ℂ} (hz : QuadraticCoordinates d z) (hw : QuadraticCoordinates d w) :
+    QuadraticCoordinates d (z * w) := by
+  obtain ⟨a, b, hza, hzb⟩ := hz
+  obtain ⟨c, e, hwc, hwe⟩ := hw
+  refine ⟨a * c - b * e * D, a * e + b * c, ?_, ?_⟩
+  · simp only [Complex.mul_re, hza, hzb, hwc, hwe, Rat.cast_sub, Rat.cast_mul]
+    rw [← hd]
+    ring
+  · simp only [Complex.mul_im, hza, hzb, hwc, hwe, Rat.cast_add, Rat.cast_mul]
+    ring
+
+private theorem QuadraticCoordinates.zpow {d : ℝ} {D : ℚ} (hd : d * d = (D : ℝ))
+    {z : ℂ} (hz : QuadraticCoordinates d z) (hnorm : ‖z‖ = 1) (m : ℤ) :
+    QuadraticCoordinates d (z ^ m) := by
+  have hpow (n : ℕ) : QuadraticCoordinates d (z ^ n) := by
+    induction n with
+    | zero => exact ⟨1, 0, by simp, by simp⟩
+    | succ n hk => simpa only [pow_succ] using hk.mul hd hz
+  cases m with
+  | ofNat m => simpa using hpow m
+  | negSucc m =>
+    rw [zpow_negSucc, Complex.inv_eq_conj (by simp [norm_pow, hnorm])]
+    obtain ⟨a, b, ha, hb⟩ := hpow (m + 1)
+    exact ⟨a, -b, by rw [Complex.conj_re, ha], by rw [Complex.conj_im, hb, Rat.cast_neg, neg_mul]⟩
+
+private theorem quarticPhaseU_coords : QuadraticCoordinates 1 quarticPhaseU :=
+  ⟨161 / 289, -240 / 289, by norm_num [quarticPhaseU], by norm_num [quarticPhaseU]⟩
+
+private theorem quarticPhaseV_coords : QuadraticCoordinates (Real.sqrt 2) quarticPhaseV :=
+  ⟨1 / 17, 12 / 17, by norm_num [quarticPhaseV], by norm_num [quarticPhaseV]⟩
+
+private theorem phase_zpow_sq_eq_one_of_im_eq_zero {z : ℂ} (hz : ‖z‖ = 1) {m : ℤ}
+    (him : (z ^ m).im = 0) : z ^ (m * 2) = 1 := by
+  have hnorm : ‖z ^ m‖ = 1 := by simp [norm_zpow, hz]
+  have hinv : (z ^ m)⁻¹ = z ^ m := by
+    rw [Complex.inv_eq_conj hnorm]
+    exact Complex.ext (Complex.conj_re _) (by rw [Complex.conj_im, him, neg_zero])
+  have hz₀ : z ^ m ≠ 0 := by intro h; simp [h] at hnorm
+  have hz' : z ≠ 0 := by intro h; simp [h] at hz
+  rw [show m * 2 = m + m by omega, zpow_add₀ hz']
+  calc
+    z ^ m * z ^ m = z ^ m * (z ^ m)⁻¹ := congrArg (_ * ·) hinv.symm
+    _ = 1 := mul_inv_cancel₀ hz₀
+
+private theorem quarticPhaseU_zpow_eq_quarticPhaseV_zpow {m n : ℤ}
+    (h : quarticPhaseU ^ m = quarticPhaseV ^ n) : m = 0 ∧ n = 0 := by
+  obtain ⟨_, b, _, hUb⟩ := quarticPhaseU_coords.zpow (D := 1) (by norm_num) norm_quarticPhaseU m
+  obtain ⟨_, d, _, hVd⟩ := quarticPhaseV_coords.zpow (D := 2)
+    (by rw [← pow_two]; simp) norm_quarticPhaseV n
+  have him : (b : ℝ) = (d : ℝ) * Real.sqrt 2 := by simpa [hVd] using hUb.symm.trans (congrArg Complex.im h)
+  have hd : d = 0 := by
+    by_contra hd
+    have hd' : (d : ℝ) ≠ 0 := by exact_mod_cast hd
+    exact irrational_sqrt_two ⟨b / d, by
+      push_cast
+      exact (div_eq_iff hd').2 (by rw [him, mul_comm])⟩
+  have hVim : (quarticPhaseV ^ n).im = 0 := by simp [hVd, hd]
+  have hUim : (quarticPhaseU ^ m).im = 0 := by rw [h, hVim]
+  have hm := quarticPhaseU_zpow_eq_one (phase_zpow_sq_eq_one_of_im_eq_zero norm_quarticPhaseU hUim)
+  have hn := quarticPhaseV_zpow_eq_one (phase_zpow_sq_eq_one_of_im_eq_zero norm_quarticPhaseV hVim)
+  omega
+
+/-- The two outside phases over seventeen are multiplicatively independent. -/
+theorem quarticPhases_independent (m n : ℤ)
+    (h : quarticPhasePlus ^ m * quarticPhaseMinus ^ n = 1) : m = 0 ∧ n = 0 := by
+  have hU : quarticPhaseU ≠ 0 := norm_ne_zero_iff.mp (by rw [norm_quarticPhaseU]; exact one_ne_zero)
+  have hV : quarticPhaseV ≠ 0 := norm_ne_zero_iff.mp (by rw [norm_quarticPhaseV]; exact one_ne_zero)
+  simp only [quarticPhasePlus, quarticPhaseMinus, mul_zpow, div_zpow] at h
+  have he : quarticPhaseU ^ (m + n) = quarticPhaseV ^ (n - m) := by
+    rw [zpow_add₀ hU, zpow_sub₀ hV]
+    apply (eq_div_iff (zpow_ne_zero _ hV)).2
+    calc
+      quarticPhaseU ^ m * quarticPhaseU ^ n * quarticPhaseV ^ m =
+          quarticPhaseU ^ m * quarticPhaseV ^ m *
+            (quarticPhaseU ^ n / quarticPhaseV ^ n) * quarticPhaseV ^ n := by
+            field_simp [zpow_ne_zero n hV]
+      _ = quarticPhaseV ^ n := by rw [h, one_mul]
+  obtain ⟨hm, hn⟩ := quarticPhaseU_zpow_eq_quarticPhaseV_zpow he
+  omega
+
+private theorem algebraic_quarticPhaseU : IsAlgebraic ℚ quarticPhaseU := by
+  rw [quarticPhaseU_eq]
+  have hi := (Complex.isIntegral_I ℚ).isAlgebraic
+  have haux := (isAlgebraic_algebraMap (4 : ℚ)).mul hi
+  simpa [div_eq_mul_inv] using
+    (((isAlgebraic_algebraMap (1 : ℚ)).add haux).mul
+      ((isAlgebraic_algebraMap (1 : ℚ)).sub haux).inv).pow 2
+
+private theorem algebraic_quarticPhaseV : IsAlgebraic ℚ quarticPhaseV := by
+  rw [quarticPhaseV_eq]
+  have hi := (Complex.isIntegral_I ℚ).isAlgebraic
+  have hs : IsAlgebraic ℚ (Real.sqrt 2 : ℂ) := by
+    apply IsAlgebraic.of_pow (n := 2) (by decide)
+    rw [← Complex.ofReal_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+    exact isAlgebraic_algebraMap (2 : ℚ)
+  have haux := ((isAlgebraic_algebraMap (2 : ℚ)).mul hs).mul hi
+  simpa [div_eq_mul_inv] using
+    ((isAlgebraic_algebraMap (3 : ℚ)).add haux).mul ((isAlgebraic_algebraMap (3 : ℚ)).sub haux).inv
+
+theorem algebraic_quarticPhasePlus : IsAlgebraic ℚ quarticPhasePlus :=
+  algebraic_quarticPhaseU.mul algebraic_quarticPhaseV
+
+theorem algebraic_quarticPhaseMinus : IsAlgebraic ℚ quarticPhaseMinus := by
+  simpa [quarticPhaseMinus, div_eq_mul_inv] using algebraic_quarticPhaseU.mul algebraic_quarticPhaseV.inv
+
+/-! ## Complex embeddings and the phases of the prime generators -/
+
+section Embeddings
+
+open IsCyclotomicExtension Polynomial
+
+local instance quarticCyclotomic : IsCyclotomicExtension {8} ℚ F₈ :=
+  CyclotomicField.isCyclotomicExtension 8 ℚ
+
+local notation "ζ" => (zeta 8 ℚ F₈)
+
+
+/-- The first-quadrant primitive eighth root of unity. -/
+def complexEighthRoot : ℂ := ⟨Real.sqrt 2 / 2, Real.sqrt 2 / 2⟩
+
+private theorem complexEighthRoot_sq : complexEighthRoot ^ 2 = Complex.I := by
+  apply Complex.ext
+  · simp [complexEighthRoot, pow_two, Complex.mul_re]
+  · norm_num [complexEighthRoot, pow_two, Complex.mul_im]
+    nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+
+private theorem complexEighthRoot_fourth : complexEighthRoot ^ 4 = -1 := by
+  rw [show (4 : ℕ) = 2 * 2 by decide, pow_mul, complexEighthRoot_sq, Complex.I_sq]
+
+private theorem complexEighthRoot_add_cube :
+    complexEighthRoot + complexEighthRoot ^ 3 = (Real.sqrt 2 : ℂ) * Complex.I := by
+  rw [show (3 : ℕ) = 2 + 1 by decide, pow_succ, complexEighthRoot_sq]
+  apply Complex.ext
+  · norm_num [complexEighthRoot, Complex.mul_re]
+  · norm_num [complexEighthRoot, Complex.mul_im]
+
+private theorem cyclotomic_eight_rat : cyclotomic 8 ℚ = X ^ 4 + 1 := by
+  rw [show (8 : ℕ) = 2 ^ (2 + 1) by decide,
+    cyclotomic_prime_pow_eq_geom_sum (by decide : Nat.Prime 2)]
+  norm_num [Finset.sum_range_succ]
+  ring
+
+private def quarticEmbeddingOfRoot (x : ℂ) (hx : x ^ 4 = -1) : F₈ →ₐ[ℚ] ℂ :=
+  ((zeta_spec 8 ℚ F₈).powerBasis ℚ).lift x (by
+    rw [(zeta_spec 8 ℚ F₈).powerBasis_gen ℚ,
+      ← (zeta_spec 8 ℚ F₈).minpoly_eq_cyclotomic_of_irreducible
+        (cyclotomic.irreducible_rat (by decide)), cyclotomic_eight_rat]
+    simp [hx])
+
+private theorem quarticEmbeddingOfRoot_zeta (x : ℂ) (hx : x ^ 4 = -1) :
+    quarticEmbeddingOfRoot x hx ζ = x := by
+  calc
+    quarticEmbeddingOfRoot x hx ζ =
+        quarticEmbeddingOfRoot x hx ((zeta_spec 8 ℚ F₈).powerBasis ℚ).gen :=
+      congrArg (quarticEmbeddingOfRoot x hx) ((zeta_spec 8 ℚ F₈).powerBasis_gen ℚ).symm
+    _ = x := PowerBasis.lift_gen _ _ _
+
+/-- The archimedean embedding taking the chosen eighth root to the first-quadrant root. -/
+@[no_expose] def quarticEmbeddingOne : F₈ →ₐ[ℚ] ℂ :=
+  quarticEmbeddingOfRoot _ complexEighthRoot_fourth
+
+/-- The archimedean embedding taking the chosen eighth root to its cube. -/
+@[no_expose] def quarticEmbeddingThree : F₈ →ₐ[ℚ] ℂ :=
+  quarticEmbeddingOfRoot (complexEighthRoot ^ 3) (by
+    rw [← pow_mul, Nat.mul_comm, pow_mul, complexEighthRoot_fourth]
+    norm_num)
+
+/-- The two archimedean embeddings give opposite images of the Gaussian generator. -/
+theorem quarticEmbeddings_gaussian :
+    quarticEmbeddingOne (ζ ^ 2) = Complex.I ∧
+      quarticEmbeddingThree (ζ ^ 2) = -Complex.I := by
+  rw [map_pow, map_pow, quarticEmbeddingOne, quarticEmbeddingThree,
+    quarticEmbeddingOfRoot_zeta, quarticEmbeddingOfRoot_zeta, complexEighthRoot_sq, ← pow_mul,
+    show (3 : ℕ) * 2 = 4 + 2 by decide, pow_add, complexEighthRoot_fourth,
+    complexEighthRoot_sq, neg_one_mul]
+  exact ⟨rfl, rfl⟩
+
+/-- The same two embeddings agree on the generator of the other quadratic subfield. -/
+theorem quarticEmbeddings_negativeTwo :
+    quarticEmbeddingOne (ζ + ζ ^ 3) = (Real.sqrt 2 : ℂ) * Complex.I ∧
+      quarticEmbeddingThree (ζ + ζ ^ 3) = (Real.sqrt 2 : ℂ) * Complex.I := by
+  have h8 : complexEighthRoot ^ 8 = 1 := by
+    rw [show (8 : ℕ) = 4 * 2 by decide, pow_mul, complexEighthRoot_fourth]
+    norm_num
+  have h9 : complexEighthRoot ^ 9 = complexEighthRoot := by
+    rw [show (9 : ℕ) = 8 + 1 by decide, pow_succ, h8, one_mul]
+  rw [map_add, map_add, map_pow, map_pow, quarticEmbeddingOne, quarticEmbeddingThree,
+    quarticEmbeddingOfRoot_zeta, quarticEmbeddingOfRoot_zeta, ← pow_mul,
+    show (3 : ℕ) * 3 = 9 by decide, h9, add_comm (complexEighthRoot ^ 3),
+    complexEighthRoot_add_cube]
+  exact ⟨rfl, rfl⟩
+
+/-- The two chosen quadratic generators above seventeen and their conjugates
+have products equal to seventeen. -/
+theorem quarticGenerator_products :
+    (1 + 4 * ζ ^ 2) * (1 - 4 * ζ ^ 2) = (17 : F₈) ∧
+    (3 + 2 * (ζ + ζ ^ 3)) * (3 - 2 * (ζ + ζ ^ 3)) = (17 : F₈) := by
+  constructor <;> apply quarticEmbeddingOne.injective
+  · rw [map_mul, map_add, map_sub]
+    simp only [map_mul, map_one, map_ofNat]
+    change (1 + 4 * quarticEmbeddingOne (ζ ^ 2)) * (1 - 4 * quarticEmbeddingOne (ζ ^ 2)) = 17
+    rw [quarticEmbeddings_gaussian.1]
+    linear_combination -16 * Complex.I_sq
+  · rw [map_mul, map_add, map_sub]
+    simp only [map_mul, map_ofNat]
+    change (3 + 2 * quarticEmbeddingOne (ζ + ζ ^ 3)) *
+      (3 - 2 * quarticEmbeddingOne (ζ + ζ ^ 3)) = 17
+    rw [quarticEmbeddings_negativeTwo.1]
+    have hs : (Real.sqrt 2 : ℂ) ^ 2 = 2 := by
+      rw [← Complex.ofReal_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+      norm_num
+    linear_combination -4 * (Real.sqrt 2 : ℂ) ^ 2 * Complex.I_sq + 4 * hs
+
+/-- The explicit Gaussian phase is the image of the quotient of the two generators
+in the quartic field. -/
+theorem quarticPhaseU_eq_embedding :
+    quarticPhaseU = quarticEmbeddingOne (((1 + 4 * ζ ^ 2) / (1 - 4 * ζ ^ 2)) ^ 2) := by
+  rw [quarticPhaseU_eq, map_pow, map_div₀ quarticEmbeddingOne, map_add, map_sub]
+  simp only [map_one, map_mul, map_ofNat]
+  change _ = (((1 + 4 * quarticEmbeddingOne (ζ ^ 2)) /
+    (1 - 4 * quarticEmbeddingOne (ζ ^ 2))) ^ 2)
+  rw [quarticEmbeddings_gaussian.1]
+
+/-- The explicit phase over the other subfield is the image of its corresponding
+quotient in the quartic field. -/
+theorem quarticPhaseV_eq_embedding :
+    quarticPhaseV = quarticEmbeddingOne
+      ((3 + 2 * (ζ + ζ ^ 3)) / (3 - 2 * (ζ + ζ ^ 3))) := by
+  rw [quarticPhaseV_eq, map_div₀ quarticEmbeddingOne, map_add, map_sub]
+  simp only [map_mul, map_ofNat]
+  change _ = ((3 + 2 * quarticEmbeddingOne (ζ + ζ ^ 3)) /
+    (3 - 2 * quarticEmbeddingOne (ζ + ζ ^ 3)))
+  rw [quarticEmbeddings_negativeTwo.1]
+  simp only [mul_assoc]
+
+theorem quarticEmbeddingOne_zeta :
+    quarticEmbeddingOne ζ = complexEighthRoot :=
+  quarticEmbeddingOfRoot_zeta _ _
+
+theorem quarticEmbeddingThree_zeta :
+    quarticEmbeddingThree ζ = complexEighthRoot ^ 3 :=
+  quarticEmbeddingOfRoot_zeta _ _
+
+open NumberField
+
+/-- The embeddings define genuinely different complex places of the quartic field. -/
+theorem quarticEmbedding_places :
+    let w₁ := InfinitePlace.mk quarticEmbeddingOne.toRingHom
+    let w₃ := InfinitePlace.mk quarticEmbeddingThree.toRingHom
+    w₁.IsComplex ∧ w₃.IsComplex ∧ w₁ ≠ w₃ := by
+  have hn1 : ¬ ComplexEmbedding.IsReal quarticEmbeddingOne.toRingHom := by
+    intro h
+    have he := congrArg (fun f : F₈ →+* ℂ => f (ζ ^ 2))
+      (ComplexEmbedding.isReal_iff.mp h)
+    change star (quarticEmbeddingOne (ζ ^ 2)) = quarticEmbeddingOne (ζ ^ 2) at he
+    rw [quarticEmbeddings_gaussian.1] at he
+    have hh := congrArg Complex.im he
+    norm_num at hh
+  have hn3 : ¬ ComplexEmbedding.IsReal quarticEmbeddingThree.toRingHom := by
+    intro h
+    have he := congrArg (fun f : F₈ →+* ℂ => f (ζ ^ 2))
+      (ComplexEmbedding.isReal_iff.mp h)
+    change star (quarticEmbeddingThree (ζ ^ 2)) = quarticEmbeddingThree (ζ ^ 2) at he
+    rw [quarticEmbeddings_gaussian.2] at he
+    have hh := congrArg Complex.im he
+    norm_num at hh
+  refine ⟨InfinitePlace.isComplex_mk_iff.mpr hn1, InfinitePlace.isComplex_mk_iff.mpr hn3, ?_⟩
+  intro h
+  rcases InfinitePlace.mk_eq_iff.mp h with h13 | h13
+  · have he := congrArg (fun f : F₈ →+* ℂ => f (ζ ^ 2)) h13
+    change quarticEmbeddingOne (ζ ^ 2) = quarticEmbeddingThree (ζ ^ 2) at he
+    rw [quarticEmbeddings_gaussian.1, quarticEmbeddings_gaussian.2] at he
+    have hh := congrArg Complex.im he
+    norm_num at hh
+  · have he := congrArg (fun f : F₈ →+* ℂ => f (ζ + ζ ^ 3)) h13
+    change star (quarticEmbeddingOne (ζ + ζ ^ 3)) = quarticEmbeddingThree (ζ + ζ ^ 3) at he
+    rw [quarticEmbeddings_negativeTwo.1, quarticEmbeddings_negativeTwo.2] at he
+    have hh := congrArg Complex.im he
+    norm_num [Complex.mul_im] at hh
+    exact (Real.sqrt_pos.2 (by norm_num : (0 : ℝ) < 2)).ne' (by linarith)
+
+/-- The quotient of a complex number by its conjugate, used for the angular type
+in the quartic example. -/
+def quarticAngularRatio (z : ℂ) : ℂ := z / star z
+
+private theorem quarticAngularRatio_mul (a b : ℂ) :
+    quarticAngularRatio (a * b) = quarticAngularRatio a * quarticAngularRatio b := by
+  simp only [quarticAngularRatio, star_mul, div_eq_mul_inv, mul_inv_rev]
+  ac_rfl
+
+private theorem quarticAngularRatio_div (a b : ℂ) :
+    quarticAngularRatio a / quarticAngularRatio b = quarticAngularRatio (a * star b) := by
+  simp only [quarticAngularRatio, star_mul, star_star, div_eq_mul_inv, mul_inv_rev, inv_inv]
+  ring
+
+private theorem complexEighthRoot_conj_cube :
+    star (complexEighthRoot ^ 3) = -complexEighthRoot := by
+  rw [show (3 : ℕ) = 2 + 1 by decide, pow_succ, complexEighthRoot_sq]
+  apply Complex.ext <;> norm_num [complexEighthRoot, Complex.mul_re, Complex.mul_im]
+
+private theorem quarticAngularRatio_gaussian :
+    quarticAngularRatio (4 - Complex.I) ^ 2 = quarticPhaseU := by
+  rw [quarticPhaseU_eq]
+  have h₁ : (4 + Complex.I) ≠ 0 := by
+    intro h
+    have hh := congrArg Complex.re h
+    norm_num at hh
+  have h₂ : (1 - 4 * Complex.I) ≠ 0 := by
+    intro h
+    have hh := congrArg Complex.re h
+    norm_num [Complex.mul_re] at hh
+  have h : (4 - Complex.I) / (4 + Complex.I) = -((1 + 4 * Complex.I) / (1 - 4 * Complex.I)) := by
+    field_simp
+    linear_combination 8 * Complex.I_sq
+  unfold quarticAngularRatio
+  rw [show star (4 - Complex.I) = 4 + Complex.I by simp, h, neg_sq]
+
+private theorem negativeTwoGenerator_conj :
+    star (3 + 2 * ((Real.sqrt 2 : ℂ) * Complex.I)) =
+      (3 - 2 * ((Real.sqrt 2 : ℂ) * Complex.I)) := by
+  simp [star_mul, mul_assoc, sub_eq_add_neg]
+  ring
+
+private theorem quarticAngularRatio_negativeTwo :
+    quarticAngularRatio (3 + 2 * ((Real.sqrt 2 : ℂ) * Complex.I)) = quarticPhaseV := by
+  rw [quarticPhaseV_eq, quarticAngularRatio, negativeTwoGenerator_conj]
+  simp only [mul_assoc]
+
+private theorem quarticAngularRatio_negativeTwo_conj :
+    quarticAngularRatio (3 - 2 * ((Real.sqrt 2 : ℂ) * Complex.I)) = quarticPhaseV⁻¹ := by
+  rw [← quarticAngularRatio_negativeTwo, ← negativeTwoGenerator_conj]
+  simp [quarticAngularRatio]
+private theorem complexEighthRoot_norm : ‖complexEighthRoot‖ = 1 := by
+  apply Complex.norm_eq_one_of_pow_eq_one (n := 8) _ (by decide)
+  rw [show (8 : ℕ) = 4 * 2 by decide, pow_mul, complexEighthRoot_fourth]
+  norm_num
+
+private theorem quarticAngularRatio_two_add_sub_ne_zero (x : ℂ) (hx : ‖x‖ = 1) :
+    quarticAngularRatio (2 + x) ≠ 0 ∧ quarticAngularRatio (2 - x) ≠ 0 := by
+  have h₁ : 2 + x ≠ 0 := by
+    intro h
+    have hh : x = -2 := by linear_combination h
+    rw [hh, norm_neg, Complex.norm_two] at hx
+    norm_num at hx
+  have h₂ : 2 - x ≠ 0 := by
+    intro h
+    rw [← sub_eq_zero.mp h, Complex.norm_two] at hx
+    norm_num at hx
+  exact ⟨div_ne_zero h₁ (star_ne_zero.mpr h₁), div_ne_zero h₂ (star_ne_zero.mpr h₂)⟩
+
+private theorem quarticAngularRatio_cube_div (a b : ℂ) (hb : quarticAngularRatio b ≠ 0) :
+    quarticAngularRatio a ^ 3 / quarticAngularRatio b =
+      quarticAngularRatio (a * star b) ^ 2 * quarticAngularRatio (a * b) := by
+  rw [← quarticAngularRatio_div, quarticAngularRatio_mul]
+  field_simp
+
+/-- Evaluation of the inverse archimedean angular type on the two generators
+above seventeen. -/
+theorem quarticAngularRatio_prime_generators :
+    quarticAngularRatio (quarticEmbeddingOne (2 + ζ)) ^ 3 /
+        quarticAngularRatio (quarticEmbeddingThree (2 + ζ)) = quarticPhasePlus ∧
+    quarticAngularRatio (quarticEmbeddingOne (2 - ζ)) ^ 3 /
+        quarticAngularRatio (quarticEmbeddingThree (2 - ζ)) = quarticPhaseMinus := by
+  have hnorm : ‖complexEighthRoot ^ 3‖ = 1 := by simp [norm_pow, complexEighthRoot_norm]
+  have hne := quarticAngularRatio_two_add_sub_ne_zero _ hnorm
+  constructor
+  · rw [map_add, map_add, map_ofNat, map_ofNat, quarticEmbeddingOne_zeta, quarticEmbeddingThree_zeta]
+    rw [quarticAngularRatio_cube_div _ _ hne.1, star_add, star_ofNat, complexEighthRoot_conj_cube]
+    rw [show (2 + complexEighthRoot) * (2 + -complexEighthRoot) = 4 - Complex.I by
+      linear_combination -complexEighthRoot_sq, quarticAngularRatio_gaussian]
+    rw [show (2 + complexEighthRoot) * (2 + complexEighthRoot ^ 3) =
+        3 + 2 * ((Real.sqrt 2 : ℂ) * Complex.I) by
+      linear_combination complexEighthRoot_fourth + 2 * complexEighthRoot_add_cube]
+    rw [quarticAngularRatio_negativeTwo, quarticPhasePlus]
+  · rw [map_sub, map_sub, map_ofNat, map_ofNat, quarticEmbeddingOne_zeta, quarticEmbeddingThree_zeta]
+    rw [quarticAngularRatio_cube_div _ _ hne.2, star_sub, star_ofNat, complexEighthRoot_conj_cube]
+    rw [show (2 - complexEighthRoot) * (2 - -complexEighthRoot) = 4 - Complex.I by
+      linear_combination -complexEighthRoot_sq, quarticAngularRatio_gaussian]
+    rw [show (2 - complexEighthRoot) * (2 - complexEighthRoot ^ 3) =
+        3 - 2 * ((Real.sqrt 2 : ℂ) * Complex.I) by
+      linear_combination complexEighthRoot_fourth - 2 * complexEighthRoot_add_cube]
+    rw [quarticAngularRatio_negativeTwo_conj, quarticPhaseMinus, div_eq_mul_inv]
+
+private theorem complexEighthRoot_sub_cube :
+    complexEighthRoot - complexEighthRoot ^ 3 = (Real.sqrt 2 : ℂ) := by
+  rw [show (3 : ℕ) = 2 + 1 by decide, pow_succ, complexEighthRoot_sq]
+  apply Complex.ext <;> norm_num [complexEighthRoot, Complex.mul_re, Complex.mul_im]
+
+private theorem quarticEmbeddings_positiveTwo :
+    quarticEmbeddingOne (ζ - ζ ^ 3) = (Real.sqrt 2 : ℂ) ∧
+      quarticEmbeddingThree (ζ - ζ ^ 3) = -(Real.sqrt 2 : ℂ) := by
+  have h8 : complexEighthRoot ^ 8 = 1 := by
+    rw [show (8 : ℕ) = 4 * 2 by decide, pow_mul, complexEighthRoot_fourth]
+    norm_num
+  have h9 : complexEighthRoot ^ 9 = complexEighthRoot := by
+    rw [show (9 : ℕ) = 8 + 1 by decide, pow_succ, h8, one_mul]
+  constructor
+  · rw [map_sub, map_pow, quarticEmbeddingOne_zeta, complexEighthRoot_sub_cube]
+  · rw [map_sub, map_pow, quarticEmbeddingThree_zeta, ← pow_mul,
+      show (3 : ℕ) * 3 = 9 by decide, h9, ← neg_sub, complexEighthRoot_sub_cube]
+
+/-- The inverse archimedean angular type is trivial on the two real generators
+above seven. -/
+theorem quarticAngularRatio_primary_generators :
+    quarticAngularRatio (quarticEmbeddingOne (3 + (ζ - ζ ^ 3))) ^ 3 /
+        quarticAngularRatio (quarticEmbeddingThree (3 + (ζ - ζ ^ 3))) = 1 ∧
+    quarticAngularRatio (quarticEmbeddingOne (3 - (ζ - ζ ^ 3))) ^ 3 /
+        quarticAngularRatio (quarticEmbeddingThree (3 - (ζ - ζ ^ 3))) = 1 := by
+  have hs : Real.sqrt 2 < 3 := by
+    nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), Real.sqrt_nonneg 2]
+  have hp : (3 : ℂ) + ↑(Real.sqrt 2) ≠ 0 := by
+    intro h
+    have hh := congrArg Complex.re h
+    norm_num at hh
+    linarith [Real.sqrt_nonneg 2]
+  have hm : (3 : ℂ) - ↑(Real.sqrt 2) ≠ 0 := by
+    intro h
+    have hh := congrArg Complex.re h
+    norm_num at hh
+    linarith
+  have haa : quarticAngularRatio (3 + (Real.sqrt 2 : ℂ)) = 1 := by
+    simp [quarticAngularRatio, hp]
+  have hss : quarticAngularRatio (3 - (Real.sqrt 2 : ℂ)) = 1 := by
+    simp [quarticAngularRatio, hm]
+  constructor
+  · rw [map_add, map_add, map_ofNat, map_ofNat,
+      quarticEmbeddings_positiveTwo.1, quarticEmbeddings_positiveTwo.2, ← sub_eq_add_neg, haa, hss]
+    norm_num
+  · rw [map_sub quarticEmbeddingOne, map_sub quarticEmbeddingThree, map_ofNat, map_ofNat,
+      quarticEmbeddings_positiveTwo.1, quarticEmbeddings_positiveTwo.2, sub_neg_eq_add, haa, hss]
+    norm_num
+
+local notation "ζ₀" => (IsPrimitiveRoot.toInteger (zeta_spec 8 ℚ F₈))
+
+private theorem quarticAltRoot_product :
+    (3 + (ζ₀ - ζ₀ ^ 3)) * (3 - (ζ₀ - ζ₀ ^ 3)) = (7 : 𝓞 F₈) := by
+  apply (IsFractionRing.injective (𝓞 F₈) F₈)
+  apply quarticEmbeddingOne.injective
+  simp only [map_mul, map_ofNat, map_add, map_sub, map_pow]
+  have he := quarticEmbeddings_positiveTwo.1
+  rw [map_sub, map_pow] at he
+  change (3 + (quarticEmbeddingOne ζ - quarticEmbeddingOne ζ ^ 3)) *
+    (3 - (quarticEmbeddingOne ζ - quarticEmbeddingOne ζ ^ 3)) = 7
+  rw [he]
+  have hs : (Real.sqrt 2 : ℂ) ^ 2 = 2 := by
+    rw [← Complex.ofReal_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+    norm_num
+  linear_combination -hs
+
+private theorem quarticAltRoot_norms_eq :
+    Algebra.norm ℤ (3 + (ζ₀ - ζ₀ ^ 3)) = Algebra.norm ℤ (3 - (ζ₀ - ζ₀ ^ 3)) := by
+  apply Int.cast_injective (α := ℚ)
+  rw [Algebra.coe_norm_int, Algebra.coe_norm_int]
+  change Algebra.norm ℚ (3 + (ζ - ζ ^ 3)) = Algebra.norm ℚ (3 - (ζ - ζ ^ 3))
+  let t : (ZMod 8)ˣ := Units.mkOfMulEqOne 3 3 (by decide)
+  let hirr := cyclotomic.irreducible_rat (n := 8) (by decide)
+  let e := (autEquivPow F₈ hirr).symm t
+  have hz : e ζ = ζ ^ 3 := autEquivPow_symm_apply_zeta F₈ hirr t
+  have h9 : ζ ^ 9 = ζ := by
+    rw [show (9 : ℕ) = 8 + 1 by decide, pow_succ, (zeta_spec 8 ℚ F₈).pow_eq_one, one_mul]
+  have he : e (3 + (ζ - ζ ^ 3)) = 3 - (ζ - ζ ^ 3) := by
+    rw [map_add, map_ofNat, map_sub, map_pow, hz, ← pow_mul,
+      show (3 : ℕ) * 3 = 9 by decide, h9]
+    ring
+  rw [← he, Algebra.norm_eq_of_algEquiv]
+
+/-- The generators of the two prime ideals above seven have absolute norm forty-nine. -/
+theorem quarticPrimaryGenerator_norms :
+    (Ideal.span ({3 + (ζ₀ - ζ₀ ^ 3)} : Set (𝓞 F₈))).absNorm = 49 ∧
+    (Ideal.span ({3 - (ζ₀ - ζ₀ ^ 3)} : Set (𝓞 F₈))).absNorm = 49 := by
+  have hrank : Module.finrank ℤ (𝓞 F₈) = 4 := by
+    rw [RingOfIntegers.rank, IsCyclotomicExtension.Rat.finrank 8 F₈]
+    decide
+  have hmul : Algebra.norm ℤ (3 + (ζ₀ - ζ₀ ^ 3)) *
+      Algebra.norm ℤ (3 - (ζ₀ - ζ₀ ^ 3)) = 2401 := by
+    rw [← map_mul, quarticAltRoot_product]
+    simpa [hrank] using (Algebra.norm_natCast (R := ℤ) (S := 𝓞 F₈) 7)
+  have h := congrArg Int.natAbs hmul
+  rw [← quarticAltRoot_norms_eq, Int.natAbs_mul, ← pow_two] at h
+  have h' : (Algebra.norm ℤ (3 + (ζ₀ - ζ₀ ^ 3))).natAbs = 49 :=
+    Nat.pow_left_injective (by decide : (2 : ℕ) ≠ 0) h
+  simpa only [Ideal.absNorm_span_singleton, ← quarticAltRoot_norms_eq] using And.intro h' h'
+
+private theorem quarticPrimarySpan_mem_primesOver (g : 𝓞 F₈)
+    (hnorm : (Ideal.span {g}).absNorm = 49)
+    (hseven : (7 : 𝓞 F₈) ∈ Ideal.span {g})
+    (hQnorm : ∀ Q ∈ (Ideal.span {(7 : ℤ)}).primesOver (𝓞 F₈), Q.absNorm = 49) :
+    Ideal.span {g} ∈ (Ideal.span {(7 : ℤ)}).primesOver (𝓞 F₈) := by
+  let P : Ideal ℤ := Ideal.span {(7 : ℤ)}
+  let I : Ideal (𝓞 F₈) := Ideal.span {g}
+  have hproper : I ≠ ⊤ := by
+    intro h
+    change I.absNorm = 49 at hnorm
+    rw [h, Ideal.absNorm_top] at hnorm
+    omega
+  obtain ⟨M, hM, hIM⟩ := I.exists_le_maximal hproper
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  have hP : P.IsMaximal := Int.ideal_span_isMaximal_of_prime 7
+  have hPM : P ≤ M.comap (algebraMap ℤ (𝓞 F₈)) := by
+    apply (Ideal.span_singleton_le_iff_mem _).mpr
+    change (algebraMap ℤ (𝓞 F₈)) 7 ∈ M
+    simp only [map_ofNat]
+    exact hIM hseven
+  have hcomap : P = M.comap (algebraMap ℤ (𝓞 F₈)) :=
+    ((IsCoatom.le_iff_eq hP.out (Ideal.comap_ne_top _ hM.ne_top)).mp hPM).symm
+  have hM' : M ∈ P.primesOver (𝓞 F₈) := ⟨hM.isPrime, ⟨hcomap⟩⟩
+  have hMnorm := hQnorm M hM'
+  obtain ⟨J, hJ⟩ := Ideal.dvd_iff_le.mpr hIM
+  have hJnorm : J.absNorm = 1 := by
+    have hx := congrArg Ideal.absNorm hJ
+    rw [map_mul, hMnorm] at hx
+    change I.absNorm = 49 at hnorm
+    rw [hnorm] at hx
+    omega
+  rw [Ideal.absNorm_eq_one_iff.mp hJnorm, Ideal.mul_top] at hJ
+  change I ∈ P.primesOver (𝓞 F₈)
+  rwa [hJ]
+
+/-- The explicit real generators give the two distinct places above seven. -/
+theorem quarticPrimaryGenerator_ideals :
+    let P := (Ideal.span {(7 : ℤ)}).primesOver (𝓞 F₈)
+    let I : Ideal (𝓞 F₈) := Ideal.span {3 + (ζ₀ - ζ₀ ^ 3)}
+    let J : Ideal (𝓞 F₈) := Ideal.span {3 - (ζ₀ - ζ₀ ^ 3)}
+    I ∈ P ∧ J ∈ P ∧ I ≠ J := by
+  dsimp only
+  let a : 𝓞 F₈ := 3 + (ζ₀ - ζ₀ ^ 3)
+  let b : 𝓞 F₈ := 3 - (ζ₀ - ζ₀ ^ 3)
+  have hab : a * b = 7 := quarticAltRoot_product
+  have ha : (7 : 𝓞 F₈) ∈ Ideal.span {a} :=
+    Ideal.mem_span_singleton.mpr ⟨b, hab.symm⟩
+  have hb : (7 : 𝓞 F₈) ∈ Ideal.span {b} :=
+    Ideal.mem_span_singleton.mpr ⟨a, (mul_comm b a).trans hab |>.symm⟩
+  have hQnorm := quarticBenchmark_primes_over_seven.2
+  have hI := quarticPrimarySpan_mem_primesOver a quarticPrimaryGenerator_norms.1 ha hQnorm
+  have hJ := quarticPrimarySpan_mem_primesOver b quarticPrimaryGenerator_norms.2 hb hQnorm
+  refine ⟨hI, hJ, ?_⟩
+  change Ideal.span {a} ≠ Ideal.span {b}
+  intro heq
+  have ha' : a ∈ Ideal.span {a} := Ideal.mem_span_singleton_self a
+  have hb' : b ∈ Ideal.span {a} := heq ▸ Ideal.mem_span_singleton_self b
+  have h6 : (6 : 𝓞 F₈) ∈ Ideal.span {a} := by
+    have h6' := (Ideal.span {a}).add_mem ha' hb'
+    have hab6 : a + b = 6 := by dsimp [a, b]; ring
+    rwa [hab6] at h6'
+  have h1 : (1 : 𝓞 F₈) ∈ Ideal.span {a} := by
+    have h := (Ideal.span {a}).sub_mem ha h6
+    norm_num at h
+    exact h
+  exact hI.1.ne_top ((Ideal.eq_top_iff_one _).mpr h1)
+
+end Embeddings
+
+/-! ## The global angular character -/
+
+section GlobalCharacter
+
+local instance quarticBenchmark_isCyclotomicExtension : IsCyclotomicExtension {8} ℚ F₈ :=
+  CyclotomicField.isCyclotomicExtension 8 ℚ
+
+private theorem quarticBenchmark_complex_conjugation :
+    ∃ c : F₈ →+* F₈, ∀ (e : F₈ →+* ℂ) x, e (c x) = star (e x) := by
+  let ζ := IsCyclotomicExtension.zeta 8 ℚ F₈
+  have hζ : IsPrimitiveRoot ζ 8 := IsCyclotomicExtension.zeta_spec 8 ℚ F₈
+  let t : (ZMod 8)ˣ := ZMod.unitOfCoprime 7 (by decide)
+  let c := (IsCyclotomicExtension.autEquivPow F₈ (Polynomial.cyclotomic.irreducible_rat
+    (by decide : 0 < 8))).symm t
+  have hc : c ζ = ζ ^ 7 :=
+    IsCyclotomicExtension.autEquivPow_symm_apply_zeta F₈ _ t
+  refine ⟨c.toRingHom, fun e x ↦ ?_⟩
+  have he := hζ.map_of_injective e.injective
+  have hh : e (c ζ) = star (e ζ) := by
+    rw [hc, map_pow]
+    apply mul_left_cancel₀ (he.ne_zero (by decide))
+    rw [← pow_succ', he.pow_eq_one]
+    change (1 : ℂ) = e ζ * (starRingEnd ℂ) (e ζ)
+    rw [RCLike.mul_conj, he.norm'_eq_one (by decide)]
+    simp
+  have hconj : e.toRatAlgHom.comp c.toAlgHom =
+      (starRingEnd ℂ).toRatAlgHom.comp e.toRatAlgHom := by
+    apply (hζ.powerBasis ℚ).algHom_ext
+    rw [IsPrimitiveRoot.powerBasis_gen]
+    exact hh
+  exact DFunLike.congr_fun hconj x
+
+/-- The two angular weights in the quartic benchmark cancel on every integral unit. -/
+theorem quarticBenchmark_unit_angular_weights (e₁ e₂ : F₈ →+* ℂ)
+    (he : e₂ (IsCyclotomicExtension.zeta 8 ℚ F₈) =
+      e₁ (IsCyclotomicExtension.zeta 8 ℚ F₈) ^ 3) (u : (𝓞 F₈)ˣ) :
+    (e₁ (u : F₈) / star (e₁ (u : F₈))) ^ 3 =
+      e₂ (u : F₈) / star (e₂ (u : F₈)) := by
+  obtain ⟨c, hc⟩ := quarticBenchmark_complex_conjugation
+  let C := Units.map (RingOfIntegers.mapRingHom c).toMonoidHom
+  let v : (𝓞 F₈)ˣ := u / C u
+  have hv₁ (e : F₈ →+* ℂ) : e (v : F₈) = e (u : F₈) / star (e (u : F₈)) := by
+    have hC : (C u : F₈) = c (u : F₈) := rfl
+    have hv : (v : F₈) = (u : F₈) / (C u : F₈) := by
+      let D := (Units.coeHom F₈).comp (Units.map (algebraMap (𝓞 F₈) F₈).toMonoidHom)
+      exact map_div D u (C u)
+    rw [hv, hC, map_div₀, hc]
+  have hvT : v ∈ NumberField.Units.torsion F₈ := (NumberField.Units.mem_torsion F₈).2 fun w ↦ by
+    rw [← NumberField.InfinitePlace.norm_embedding_eq, hv₁, norm_div, norm_star,
+      div_self (norm_ne_zero_iff.mpr ((map_ne_zero w.embedding).mpr (NumberField.Units.coe_ne_zero u)))]
+  have hord : NumberField.Units.torsionOrder F₈ = 8 := by
+    rw [IsCyclotomicExtension.Rat.torsionOrder_eq (n := 8)]
+    decide
+  have hv8 := NumberField.Units.pow_torsionOrder_eq_one F₈ hvT
+  rw [hord] at hv8
+  have hv8' : (v : F₈) ^ 8 = 1 := by
+    simpa only [NumberField.Units.coe_pow, NumberField.Units.coe_one] using
+      congrArg (fun x : (𝓞 F₈)ˣ ↦ (x : F₈)) hv8
+  obtain ⟨k, _, hk⟩ :=
+    (IsCyclotomicExtension.zeta_spec 8 ℚ F₈).eq_pow_of_pow_eq_one hv8'
+  rw [← hv₁ e₁, ← hv₁ e₂, ← hk, map_pow, map_pow, he, pow_right_comm]
+
+local notation "I₀" => (SAdeleRing F₈ ∅)ˣ
+local notation "J₀" => SIdeleQuotient F₈ ∅
+local notation "J₁₀" => MonoidHom.ker (sIdeleQuotientNorm F₈ ∅)
+local notation "C₁" => MonoidHom.ker (ideleClassNorm F₈)
+
+private theorem quarticBenchmark_extend_embedding (e : F₈ →+* ℂ) :
+    let w := InfinitePlace.mk e
+    ∃ f : w.Completion →+* ℂ, Isometry f ∧ Function.Surjective f ∧
+      ∀ x : F₈, f (algebraMap F₈ _ x) = e x := by
+  let w := InfinitePlace.mk e
+  let E := InfinitePlace.Completion.extensionEmbedding w
+  have hE : Isometry E := InfinitePlace.Completion.isometry_extensionEmbedding w
+  have hw := (IsCyclotomicExtension.Rat.isTotallyComplex F₈ (n := 8) (by decide)).isComplex w
+  have hEs : Function.Surjective E :=
+    InfinitePlace.Completion.surjective_extensionEmbedding_of_isComplex hw
+  have hvalue (x : F₈) : E (algebraMap F₈ w.Completion x) = w.embedding x := by
+    rw [AbsoluteValue.Completion.algebraMap_def, InfinitePlace.Completion.extensionEmbedding_coe]
+    rfl
+  rcases InfinitePlace.embedding_mk_eq e with he | he
+  · exact ⟨E, hE, hEs, fun x ↦ hvalue x |>.trans (DFunLike.congr_fun he x)⟩
+  · refine ⟨(starRingEnd ℂ).comp E, Complex.conjLIE.isometry.comp hE,
+      Complex.conjLIE.surjective.comp hEs, fun x ↦ ?_⟩
+    change star (E (algebraMap F₈ w.Completion x)) = e x
+    rw [hvalue, DFunLike.congr_fun he x]
+    exact star_star _
+
+private theorem quarticBenchmark_angular_map (e : SAdeleRing F₈ ∅ →+* ℂ) (he : Continuous e) :
+    ∃ χ : PontryaginDual I₀, ∀ g, (χ g : ℂ) = e g.val / star (e g.val) := by
+  let value (g : I₀) := e g.val / star (e g.val)
+  have hnonzero (g : I₀) : e g.val ≠ 0 := (g.isUnit.map e).ne_zero
+  have hv (g : I₀) : value g ∈ Submonoid.unitSphere ℂ := by
+    apply mem_sphere_zero_iff_norm.mpr
+    change ‖e g.val / star (e g.val)‖ = 1
+    rw [norm_div, norm_star, div_self (norm_ne_zero_iff.mpr (hnonzero g))]
+  have hc : Continuous value :=
+    (he.comp Units.continuous_val).div (continuous_star.comp (he.comp Units.continuous_val))
+      (fun g ↦ star_ne_zero.mpr (hnonzero g))
+  refine ⟨{ toFun := fun g ↦ ⟨value g, hv g⟩
+            map_one' := Circle.ext (by simp [value])
+            map_mul' := fun a b ↦ Circle.ext (by
+              change value (a * b) = value a * value b
+              simp only [value, Units.val_mul, map_mul, star_mul', mul_div_mul_comm])
+            continuous_toFun := hc.subtype_mk hv }, fun _ ↦ rfl⟩
+
+private theorem quarticBenchmark_descend (χ : PontryaginDual I₀)
+    (hχ : ∀ g : I₀, (QuotientGroup.mk g : J₀) = 1 → χ g = 1) :
+    ∃ (c : unramifiedOutside F₈ ∅) (ηG : PontryaginDual C₁)
+      (hη : ∀ x : C₁, c.val x.val = (ηG x : ℂ)),
+      (∀ (g : I₀) (y : J₁₀), y.val = QuotientGroup.mk g →
+        χ g = sLocalNormOneCharacter ∅ ηG ⟨c, hη⟩ y) ∧
+      ∀ (u : (integralAdelesOutside F₈ ∅)ˣ),
+        let g := Units.map (adeleProjection F₈ ∅).toMonoidHom (integralIdeleInsertion F₈ ∅ u)
+        c.val (QuotientGroup.mk (integralIdeleInsertion F₈ ∅ u)) = (χ g : ℂ) := by
+  let η : PontryaginDual J₀ :=
+    ⟨QuotientGroup.lift _ χ.toMonoidHom (fun g hg ↦ hχ g ((QuotientGroup.eq_one_iff g).mpr hg)),
+      (QuotientGroup.isQuotientMap_mk _).continuous_iff.mpr χ.continuous⟩
+  let coeCircle : Circle →ₜ* ℂ := ⟨Circle.coeHom, continuous_subtype_val⟩
+  obtain ⟨c, hc⟩ := sIdeleRestriction_surjective F₈ ∅ (coeCircle.comp η)
+  let C := IdeleClassGroup (𝓞 F₈) F₈
+  let : T2Space C := (ideleGroup_quotient.{_, 0} F₈).2.2.2.2.2.1
+  let : LocallyCompactSpace C := (ideleGroup_quotient.{_, 0} F₈).2.2.2.2.2.2.1
+  have hn (x : C₁) : ‖c.val x.val‖ = 1 := by
+    have hnorm := norm_quasiCharacter_eq_rpow_abscissa (G := C) (ideleClassNorm F₈)
+      (isProperMap_ideleClassNorm F₈) (ideleClassNorm_ne_one (F := F₈)) c.val x.val
+    simpa [MonoidHom.mem_ker.mp x.property] using hnorm
+  let w : PontryaginDual C₁ :=
+    { toFun := fun x ↦ ⟨c.val x.val, mem_sphere_zero_iff_norm.mpr (hn x)⟩
+      map_one' := Circle.ext (map_one c.val)
+      map_mul' := fun x y ↦ Circle.ext (map_mul c.val x.val y.val)
+      continuous_toFun := (c.val.continuous.comp continuous_subtype_val).subtype_mk
+        (fun x ↦ mem_sphere_zero_iff_norm.mpr (hn x)) }
+  refine ⟨c, w, (fun _ ↦ rfl), (fun g y hy ↦ Circle.ext ?_), ?_⟩
+  · rw [sLocalNormOneCharacter_eq_sIdeleRestriction w c (fun _ ↦ rfl), hc, hy]
+    rfl
+  · intro u
+    let g := Units.map (adeleProjection F₈ ∅).toMonoidHom (integralIdeleInsertion F₈ ∅ u)
+    change c.val (QuotientGroup.mk (integralIdeleInsertion F₈ ∅ u)) = (χ g : ℂ)
+    rw [normOneCharacterUnramifiedOutside_iff_reinsert c u, ← sIdeleRestriction_mk, hc]
+    rfl
+
+private theorem quarticBenchmark_angular_infinite_order {w₁ w₂ : InfinitePlace F₈}
+    (hplaces : w₁ ≠ w₂) (E₁ : w₁.Completion →+* ℂ) (E₂ : w₂.Completion →+* ℂ)
+    (hE₁ : Isometry E₁) (hEs₁ : Function.Surjective E₁) (η : PontryaginDual C₁)
+    (hη : ∀ (u : (integralAdelesOutside F₈ ∅)ˣ) (x : C₁),
+      x.val = QuotientGroup.mk (integralIdeleInsertion F₈ ∅ u) →
+      let z₁ := E₁ (u.val.val.1 w₁)
+      let z₂ := E₂ (u.val.val.1 w₂)
+      (η x : ℂ) = (z₂ / star z₂) / (z₁ / star z₁) ^ 3) : ¬ IsOfFinOrder η := by
+  classical
+  intro h
+  obtain ⟨n, hn, hpow⟩ := isOfFinOrder_iff_pow_eq_one.mp h
+  let z := Complex.exp (2 * Real.pi * Complex.I / (12 * n : ℕ))
+  have hz : IsPrimitiveRoot z (12 * n) := Complex.isPrimitiveRoot_exp _ (by omega)
+  have hzNorm : ‖z‖ = 1 := hz.norm'_eq_one (by omega)
+  have horder : (1 / (z / star z) ^ 3) ^ n ≠ 1 := by
+    change (1 / (z / (starRingEnd ℂ) z) ^ 3) ^ n ≠ 1
+    rw [← Complex.inv_eq_conj hzNorm]
+    rw [show z / z⁻¹ = z ^ 2 by simp [div_eq_mul_inv, pow_two]]
+    rw [one_div, inv_pow, ← pow_mul, ← pow_mul]
+    intro hroot
+    exact hz.pow_ne_one_of_pos_of_lt (l := 2 * (3 * n)) (by omega) (by omega)
+      (by simpa using congrArg Inv.inv hroot)
+  obtain ⟨t, ht⟩ := hEs₁ z
+  have htNorm : ‖t‖ = 1 := by
+    rw [← dist_zero_right, ← hE₁.dist_eq t 0, map_zero, ht, dist_zero_right, hzNorm]
+  let tUnit := Units.mk0 t (norm_ne_zero_iff.mp (by simp [htNorm]))
+  let a := IdeleGroup.ofCompletion (𝓞 F₈) F₈ w₁ tUnit
+  have haNorm : ideleNorm F₈ a = 1 := by
+    apply Units.ext
+    apply NNReal.eq
+    rw [((ideleNorm_spec F₈).1 a).2]
+    change (∏ w : InfinitePlace F₈, ‖Pi.mulSingle w₁ t w‖ ^ w.mult) *
+      ∏ᶠ v : IsDedekindDomain.HeightOneSpectrum (𝓞 F₈), ‖(1 : v.adicCompletion F₈)‖ = 1
+    simp only [norm_one, finprod_one, mul_one]
+    apply Finset.prod_eq_one
+    intro w _
+    rcases eq_or_ne w w₁ with rfl | h
+    · rw [Pi.mulSingle_eq_same, htNorm, one_pow]
+    · rw [Pi.mulSingle_eq_of_ne h, norm_one, one_pow]
+  have haUnit : a ∈ Set.range (integralIdeleInsertion F₈ ∅) := by
+    apply (mem_range_integralIdeleInsertion F₈ ∅ a).2
+    intro v _
+    exact ⟨one_mem _, one_mem _⟩
+  obtain ⟨u, hu⟩ := haUnit
+  let x : C₁ := ⟨QuotientGroup.mk a, haNorm⟩
+  have hval (w : InfinitePlace F₈) : u.val.val.1 w = Pi.mulSingle w₁ t w :=
+    congrArg (fun g : IdeleGroup (𝓞 F₈) F₈ ↦ g.val.1 w) hu
+  have hx := hη u x (by change QuotientGroup.mk a = _; rw [hu])
+  simp only [hval w₁, Pi.mulSingle_eq_same, ht, hval w₂, Pi.mulSingle_eq_of_ne hplaces.symm,
+    map_one, star_one, div_one] at hx
+  have hEq' := DFunLike.congr_fun hpow x
+  change ((η : C₁ →ₜ* Circle) ^ n) x = 1 at hEq'
+  have hEq'' := (ContinuousMonoidHom.pow_apply (η : C₁ →ₜ* Circle) n x).symm.trans hEq'
+  have hEq : (η x : ℂ) ^ n = 1 :=
+    (Circle.coe_pow (η x) n).symm.trans
+      ((congrArg (fun s : Circle ↦ (s : ℂ)) hEq'').trans Circle.coe_one)
+  exact horder ((congrArg (fun s : ℂ ↦ s ^ n) hx).symm.trans hEq)
+
+/-- The angular character of the quartic benchmark extends to the global norm-one idèle
+class group and is unramified at every finite place. -/
+theorem quarticBenchmark_global_character (e₁ e₂ : F₈ →+* ℂ)
+    (he : e₂ (IsCyclotomicExtension.zeta 8 ℚ F₈) =
+      e₁ (IsCyclotomicExtension.zeta 8 ℚ F₈) ^ 3) :
+    let w₁ := InfinitePlace.mk e₁
+    let w₂ := InfinitePlace.mk e₂
+    ∃ (E₁ : w₁.Completion →+* ℂ) (E₂ : w₂.Completion →+* ℂ)
+      (c : unramifiedOutside F₈ ∅) (η : PontryaginDual C₁)
+      (hη : ∀ x : C₁, c.val x.val = (η x : ℂ)),
+      Isometry E₁ ∧ Isometry E₂ ∧
+      (∀ x : F₈, E₁ (algebraMap F₈ _ x) = e₁ x) ∧
+      (∀ x : F₈, E₂ (algebraMap F₈ _ x) = e₂ x) ∧
+      (∀ (g : I₀) (y : J₁₀), y.val = QuotientGroup.mk g →
+        let z₁ := E₁ (g.val.1 w₁)
+        let z₂ := E₂ (g.val.1 w₂)
+        (sLocalNormOneCharacter ∅ η ⟨c, hη⟩ y : ℂ) = (z₂ / star z₂) / (z₁ / star z₁) ^ 3) ∧
+      (∀ (u : (integralAdelesOutside F₈ ∅)ˣ),
+        let z₁ := E₁ (u.val.val.1 w₁)
+        let z₂ := E₂ (u.val.val.1 w₂)
+        c.val (QuotientGroup.mk (integralIdeleInsertion F₈ ∅ u)) =
+          (z₂ / star z₂) / (z₁ / star z₁) ^ 3) ∧
+      (w₁ ≠ w₂ → ¬ IsOfFinOrder η) := by
+  let w₁ := InfinitePlace.mk e₁
+  let w₂ := InfinitePlace.mk e₂
+  obtain ⟨E₁, hE₁, hEs₁, hv₁⟩ := quarticBenchmark_extend_embedding e₁
+  obtain ⟨E₂, hE₂, _, hv₂⟩ := quarticBenchmark_extend_embedding e₂
+  let A₁ : SAdeleRing F₈ ∅ →+* ℂ :=
+    E₁.comp ((Pi.evalRingHom (fun w : InfinitePlace F₈ ↦ w.Completion) w₁).comp (RingHom.fst _ _))
+  let A₂ : SAdeleRing F₈ ∅ →+* ℂ :=
+    E₂.comp ((Pi.evalRingHom (fun w : InfinitePlace F₈ ↦ w.Completion) w₂).comp (RingHom.fst _ _))
+  obtain ⟨χ₁, hχ₁⟩ := quarticBenchmark_angular_map A₁
+    (hE₁.continuous.comp ((continuous_apply w₁).comp continuous_fst))
+  obtain ⟨χ₂, hχ₂⟩ := quarticBenchmark_angular_map A₂
+    (hE₂.continuous.comp ((continuous_apply w₂).comp continuous_fst))
+  let χ : PontryaginDual I₀ := χ₂ / χ₁ ^ 3
+  have hχval (g : I₀) : (χ g : ℂ) =
+      (A₂ g.val / star (A₂ g.val)) / (A₁ g.val / star (A₁ g.val)) ^ 3 := by
+    change ((χ₂ g / χ₁ g ^ 3 : Circle) : ℂ) = _
+    rw [Circle.coe_div, Circle.coe_pow, hχ₁, hχ₂]
+  have hχ (g : I₀) (hg : (QuotientGroup.mk g : J₀) = 1) : χ g = 1 := by
+    obtain ⟨u, hu⟩ := (sIdeleQuotient_mk_eq_one F₈ ∅ g).mp hg
+    let S : Finset (IsDedekindDomain.HeightOneSpectrum (𝓞 F₈)) := ∅
+    let B := Set.integer (S : Set (IsDedekindDomain.HeightOneSpectrum (𝓞 F₈))) F₈
+    have hintegral (x : B) : IsIntegral ℤ (x : F₈) := by
+      have hx := x.property
+      simp only [B, S, Finset.coe_empty, IsDedekindDomain.integer_empty, Algebra.mem_bot] at hx
+      obtain ⟨b, hb⟩ := hx
+      rw [← hb]
+      exact b.isIntegral_coe
+    let D : B →+* (𝓞 F₈) :=
+      { toFun := fun x ↦ ⟨x.val, hintegral x⟩
+        map_one' := Subtype.ext rfl
+        map_mul' := fun _ _ ↦ Subtype.ext rfl
+        map_zero' := Subtype.ext rfl
+        map_add' := fun _ _ ↦ Subtype.ext rfl }
+    let u' : (𝓞 F₈)ˣ := Units.map D.toMonoidHom u
+    have hgval (w : InfinitePlace F₈) : g.val.1 w = algebraMap F₈ w.Completion (u' : F₈) :=
+      congrArg (fun x : I₀ ↦ x.val.1 w) hu
+    have hz₁ : A₁ g.val = e₁ (u' : F₈) := by
+      change E₁ (g.val.1 w₁) = _
+      rw [hgval, hv₁]
+    have hz₂ : A₂ g.val = e₂ (u' : F₈) := by
+      change E₂ (g.val.1 w₂) = _
+      rw [hgval, hv₂]
+    have hz : e₂ (u' : F₈) ≠ 0 :=
+      (map_ne_zero e₂).mpr (NumberField.Units.coe_ne_zero u')
+    apply Circle.ext
+    rw [hχval, hz₁, hz₂, quarticBenchmark_unit_angular_weights e₁ e₂ he u']
+    exact div_self (div_ne_zero hz (star_ne_zero.mpr hz))
+  obtain ⟨c, η, hη, hηvalue, hcvalue⟩ := quarticBenchmark_descend χ hχ
+  have hcglobal (u : (integralAdelesOutside F₈ ∅)ˣ) :
+      let z₁ := E₁ (u.val.val.1 w₁)
+      let z₂ := E₂ (u.val.val.1 w₂)
+      c.val (QuotientGroup.mk (integralIdeleInsertion F₈ ∅ u)) =
+        (z₂ / star z₂) / (z₁ / star z₁) ^ 3 := by
+    let g := Units.map (adeleProjection F₈ ∅).toMonoidHom (integralIdeleInsertion F₈ ∅ u)
+    exact (hcvalue u).trans (hχval g)
+  refine ⟨E₁, E₂, c, η, hη, hE₁, hE₂, hv₁, hv₂, (fun g y hy ↦
+    (congrArg (fun z : Circle ↦ (z : ℂ)) (hηvalue g y hy)).symm.trans (hχval g)),
+    hcglobal, fun hw ↦ quarticBenchmark_angular_infinite_order hw E₁ E₂ hE₁ hEs₁ η ?_⟩
+  intro u x hx
+  rw [← hη x, hx]
+  exact hcglobal u
+
+/-- A diagonal element with the same finite valuations as an idèle moves its class into
+the stage with all finite components units. The infinite coordinates are divided by the
+diagonal element. -/
+theorem quarticBenchmark_principal_quotient (a : IdeleGroup (𝓞 F₈) F₈) (z : F₈ˣ)
+    (hz : ∀ v : IsDedekindDomain.HeightOneSpectrum (𝓞 F₈),
+      Valued.v (a.val.2 v) = v.valuation F₈ (z : F₈)) :
+    ∃ u : (integralAdelesOutside F₈ ∅)ˣ,
+      (QuotientGroup.mk (integralIdeleInsertion F₈ ∅ u) : IdeleClassGroup (𝓞 F₈) F₈) =
+        QuotientGroup.mk a ∧
+      ∀ w : InfinitePlace F₈, u.val.val.1 w =
+        a.val.1 w / algebraMap F₈ w.Completion (z : F₈) := by
+  let p := IdeleGroup.unitEmbedding (𝓞 F₈) F₈ z
+  let b := a / p
+  have hp : (QuotientGroup.mk' (IdeleGroup.principalSubgroup (𝓞 F₈) F₈)) p = 1 :=
+    (QuotientGroup.eq_one_iff p).2 ⟨z, rfl⟩
+  have hb : b ∈ Set.range (integralIdeleInsertion F₈ ∅) := by
+    apply (mem_range_integralIdeleInsertion F₈ ∅ b).mpr
+    intro v _
+    let V := v.adicCompletion F₈
+    let r : NumberField.AdeleRing (𝓞 F₈) F₈ →+* V :=
+      (RestrictedProduct.evalRingHom _ v).comp (RingHom.snd _ _)
+    let R := Units.map r.toMonoidHom
+    have hRV : Valued.v ((R b : Vˣ) : V) = 1 := by
+      have hRz : ((R p : Vˣ) : V) = ((z : F₈) : v.adicCompletion F₈) :=
+        AdeleRing.algebraMap_snd_apply (𝓞 F₈) F₈ (z : F₈) v
+      change Valued.v (((R (a / p) : Vˣ) : V)) = 1
+      rw [map_div, Units.val_div_eq_div_val, Valuation.map_div, hRz,
+        IsDedekindDomain.HeightOneSpectrum.valuedAdicCompletion_eq_valuation']
+      change Valued.v (a.val.2 v) / v.valuation F₈ (z : F₈) = 1
+      rw [hz, div_self ((Valuation.ne_zero_iff _).mpr z.ne_zero)]
+    exact (IsDedekindDomain.HeightOneSpectrum.adicCompletionIntegers.mem_units_iff_valued_eq_one.mpr
+      hRV)
+  obtain ⟨u, hu⟩ := hb
+  refine ⟨u, ?_, fun w ↦ ?_⟩
+  · rw [hu]
+    change (QuotientGroup.mk' _) (a / p) = _
+    rw [map_div, hp, div_one]
+    rfl
+  · calc
+      _ = b.val.1 w := congrArg (fun g : IdeleGroup (𝓞 F₈) F₈ ↦ g.val.1 w) hu
+      _ = _ := by
+        let r : AdeleRing (𝓞 F₈) F₈ →+* w.Completion :=
+          (Pi.evalRingHom (fun v : InfinitePlace F₈ ↦ v.Completion) w).comp (RingHom.fst _ _)
+        let R := Units.map r.toMonoidHom
+        change (R (a / p)).val = _
+        rw [map_div, Units.val_div_eq_div_val]
+        rw [AbsoluteValue.Completion.algebraMap_def]
+        exact congrArg (fun y : w.Completion ↦ a.val.1 w / y)
+          (AdeleRing.algebraMap_fst_apply (𝓞 F₈) F₈ (z : F₈) w)
+
+private theorem quarticBenchmark_angular_real_div (a z : ℂ) (ha : star a = a)
+    (ha₀ : a ≠ 0) (hz : z ≠ 0) : (a / z) / star (a / z) = (z / star z)⁻¹ := by
+  have hzc : star z ≠ 0 := star_ne_zero.mpr hz
+  rw [star_div₀, ha]
+  field_simp
+
+/-- A finite valuation profile represented by a diagonal element has the inverse of
+its archimedean angular value, when the chosen normalization of the idèle is real. -/
+theorem quarticBenchmark_principal_phase {w₁ w₂ : InfinitePlace F₈}
+    (E₁ : w₁.Completion →+* ℂ) (E₂ : w₂.Completion →+* ℂ) (c : unramifiedOutside F₈ ∅)
+    (hc : ∀ (u : (integralAdelesOutside F₈ ∅)ˣ),
+      let z₁ := E₁ (u.val.val.1 w₁)
+      let z₂ := E₂ (u.val.val.1 w₂)
+      c.val (QuotientGroup.mk (integralIdeleInsertion F₈ ∅ u)) =
+        (z₂ / star z₂) / (z₁ / star z₁) ^ 3)
+    (a : IdeleGroup (𝓞 F₈) F₈) (z : F₈ˣ)
+    (hz : ∀ v : IsDedekindDomain.HeightOneSpectrum (𝓞 F₈),
+      Valued.v (a.val.2 v) = v.valuation F₈ (z : F₈))
+    (hr₁ : star (E₁ (a.val.1 w₁)) = E₁ (a.val.1 w₁))
+    (hr₂ : star (E₂ (a.val.1 w₂)) = E₂ (a.val.1 w₂)) :
+    let z₁ := E₁ (algebraMap F₈ w₁.Completion (z : F₈))
+    let z₂ := E₂ (algebraMap F₈ w₂.Completion (z : F₈))
+    c.val (QuotientGroup.mk a) = (z₁ / star z₁) ^ 3 / (z₂ / star z₂) := by
+  obtain ⟨u, hu, hcoord⟩ := quarticBenchmark_principal_quotient a z hz
+  have h := hc u
+  have hnonzero (w : InfinitePlace F₈) (E : w.Completion →+* ℂ) :
+      E (a.val.1 w) ≠ 0 :=
+    (a.isUnit.map (E.comp ((Pi.evalRingHom (fun v : InfinitePlace F₈ ↦ v.Completion) w).comp
+      (RingHom.fst (InfiniteAdeleRing F₈) _)))).ne_zero
+  have hznonzero (w : InfinitePlace F₈) (E : w.Completion →+* ℂ) :
+      E (algebraMap F₈ w.Completion (z : F₈)) ≠ 0 :=
+    (map_ne_zero (E.comp (algebraMap F₈ w.Completion))).mpr z.ne_zero
+  dsimp only at h
+  rw [hu, hcoord w₁, hcoord w₂, map_div₀, map_div₀,
+    quarticBenchmark_angular_real_div _ _ hr₁ (hnonzero w₁ E₁) (hznonzero w₁ E₁),
+    quarticBenchmark_angular_real_div _ _ hr₂ (hnonzero w₂ E₂) (hznonzero w₂ E₂),
+    inv_pow, inv_div_inv] at h
+  exact h
+
+/-- The value at a finite uniformizer can be read from any global generator with the
+same valuation there and valuation one at every other finite place. -/
+theorem quarticBenchmark_uniformizer_phase {w₁ w₂ : InfinitePlace F₈}
+    (E₁ : w₁.Completion →+* ℂ) (E₂ : w₂.Completion →+* ℂ) (c : unramifiedOutside F₈ ∅)
+    (hc : ∀ (u : (integralAdelesOutside F₈ ∅)ˣ),
+      let z₁ := E₁ (u.val.val.1 w₁)
+      let z₂ := E₂ (u.val.val.1 w₂)
+      c.val (QuotientGroup.mk (integralIdeleInsertion F₈ ∅ u)) =
+        (z₂ / star z₂) / (z₁ / star z₁) ^ 3)
+    (v : IsDedekindDomain.HeightOneSpectrum (𝓞 F₈)) (t : (v.adicCompletion F₈)ˣ) (z : F₈ˣ)
+    (ht : Valued.v (t.val : v.adicCompletion F₈) = v.valuation F₈ (z : F₈))
+    (hz : ∀ w : IsDedekindDomain.HeightOneSpectrum (𝓞 F₈), w ≠ v →
+      w.valuation F₈ (z : F₈) = 1) :
+    let z₁ := E₁ (algebraMap F₈ w₁.Completion (z : F₈))
+    let z₂ := E₂ (algebraMap F₈ w₂.Completion (z : F₈))
+    c.val.restrict v t.val = (z₁ / star z₁) ^ 3 / (z₂ / star z₂) := by
+  classical
+  let a := IdeleGroup.ofAdicCompletion (𝓞 F₈) F₈ v t
+  have hval (w : IsDedekindDomain.HeightOneSpectrum (𝓞 F₈)) :
+      Valued.v (a.val.2 w) = w.valuation F₈ (z : F₈) := by
+    change Valued.v (RestrictedProduct.mulSingle (fun x ↦ x.adicCompletionIntegers F₈)
+      v t.val w) = _
+    rcases eq_or_ne w v with rfl | hw
+    · rw [RestrictedProduct.mulSingle_eq_same]
+      exact ht
+    · rw [RestrictedProduct.mulSingle_eq_of_ne _ _ hw, map_one, hz w hw]
+  have hr (w : InfinitePlace F₈) (E : w.Completion →+* ℂ) :
+      star (E (a.val.1 w)) = E (a.val.1 w) := by
+    change star (E 1) = E 1
+    rw [map_one, star_one]
+  rw [HeckeCharacter.restrict, MulChar.ofUnitHom_coe]
+  exact quarticBenchmark_principal_phase E₁ E₂ c hc a z hval (hr w₁ E₁) (hr w₂ E₂)
+
+private theorem canonicalNormSection_real {F : Type*} [Field F] [NumberField F]
+    {w : InfinitePlace F} (hw : w.IsComplex) (E : w.Completion →+* ℂ) (hE : Isometry E)
+    (t : ℝ≥0ˣ) :
+    E ((canonicalIdeleNormSection F t).val.1 w) =
+      (((t.val : ℝ) ^ (Module.finrank ℚ F : ℝ)⁻¹ : ℝ) : ℂ) := by
+  let e := InfinitePlace.Completion.ringEquivComplexOfIsComplex hw
+  let f := E.comp e.symm.toRingHom
+  have hf : Continuous f :=
+    hE.continuous.comp (InfinitePlace.Completion.isometryEquivComplexOfIsComplex hw).symm.continuous
+  let a := (canonicalIdeleNormSection F t).val.1 w
+  have h := Complex.ringHom_eq_id_or_conj_of_continuous hf
+  have ha : e a = (((t.val : ℝ) ^ (Module.finrank ℚ F : ℝ)⁻¹ : ℝ) : ℂ) :=
+    canonicalIdeleNormSection_infinite F t w
+  have he : f (e a) = E a := congrArg E (e.symm_apply_apply a)
+  rcases h with h | h
+  · rwa [← he, h, RingHom.id_apply]
+  · rw [← he, h, ha]
+    exact Complex.conj_ofReal _
+
+/-- The positive-real archimedean norm section has trivial angular character. -/
+theorem quarticBenchmark_normSection {F : Type*} [Field F] [NumberField F]
+    (T : Finset (IsDedekindDomain.HeightOneSpectrum (𝓞 F))) (c : unramifiedOutside F T)
+    (w₁ w₂ : InfinitePlace F) (hw₁ : w₁.IsComplex) (hw₂ : w₂.IsComplex)
+    (E₁ : w₁.Completion →+* ℂ) (E₂ : w₂.Completion →+* ℂ)
+    (hE₁ : Isometry E₁) (hE₂ : Isometry E₂)
+    (hc : ∀ u : (integralAdelesOutside F ∅)ˣ,
+      let z₁ := E₁ (u.val.val.1 w₁)
+      let z₂ := E₂ (u.val.val.1 w₂)
+      c.val (QuotientGroup.mk (integralIdeleInsertion F ∅ u)) =
+        (z₂ / star z₂) / (z₁ / star z₁) ^ 3) :
+    ∃ τ : ℝ≥0ˣ →ₜ* SIdeleQuotient F T,
+      Function.RightInverse τ (sIdeleQuotientNorm F T) ∧
+      ∀ t, sIdeleRestriction F T c (τ t) = 1 := by
+  let s := canonicalIdeleNormSection F
+  let p := Units.map (adeleProjection F T).toMonoidHom
+  have hp : Continuous p := (continuous_fst.prodMk (continuous_pi fun v : T ↦
+    (RestrictedProduct.continuous_eval v.val).comp continuous_snd)).units_map _
+  let q : (SAdeleRing F T)ˣ →* SIdeleQuotient F T := QuotientGroup.mk' _
+  let τ : ℝ≥0ˣ →ₜ* SIdeleQuotient F T :=
+    ⟨q.comp (p.comp s), QuotientGroup.continuous_mk.comp
+      (hp.comp (canonicalIdeleNormSection_continuous F))⟩
+  refine ⟨τ, ?_, ?_⟩
+  · intro t
+    change sIdeleQuotientNorm F T (QuotientGroup.mk (p (s t))) = t
+    rw [sIdeleQuotientNorm_mk]
+    obtain ⟨u, hu⟩ : s t ∈ Set.range (integralIdeleInsertion F T) := by
+      apply (mem_range_integralIdeleInsertion F T _).2
+      intro v _
+      change (s t).val.2 v ∈ _ ∧ ((s t)⁻¹).val.2 v ∈ _
+      rw [← map_inv]
+      simp only [s, canonicalIdeleNormSection_finite]
+      exact ⟨one_mem _, one_mem _⟩
+    rw [← hu]
+    calc
+      _ = ideleNorm F (integralIdeleInsertion F T u) := ((sIdeleNorm_spec F T).1 u).symm
+      _ = t := by rw [hu]; exact canonicalIdeleNormSection_rightInverse F t
+  · intro t
+    change sIdeleRestriction F T c (QuotientGroup.mk (p (s t))) = 1
+    rw [sIdeleRestriction_mk]
+    have hIns : sIdeleInsertion F T (p (s t)) = s t := by
+      obtain ⟨ha, hf, hout⟩ := sIdeleInsertion_apply F T (p (s t))
+      apply Units.ext
+      apply Prod.ext
+      · exact ha
+      · apply RestrictedProduct.ext
+        intro v
+        by_cases hv : v ∈ T
+        · exact hf ⟨v, hv⟩
+        · change (sIdeleInsertion F T (p (s t))).val.2 v = (s t).val.2 v
+          rw [hout v hv, show (s t).val.2 = 1 from canonicalIdeleNormSection_finite F t]
+          rfl
+    rw [hIns]
+    obtain ⟨u, hu⟩ : s t ∈ Set.range (integralIdeleInsertion F ∅) := by
+      apply (mem_range_integralIdeleInsertion F ∅ _).2
+      intro v _
+      change (s t).val.2 v ∈ _ ∧ ((s t)⁻¹).val.2 v ∈ _
+      rw [← map_inv]
+      simp only [s, canonicalIdeleNormSection_finite]
+      exact ⟨one_mem _, one_mem _⟩
+    have hval (w : InfinitePlace F) : u.val.val.1 w = (s t).val.1 w :=
+      congrArg (fun a : IdeleGroup (𝓞 F) F ↦ a.val.1 w) hu
+    have hprob := hc u
+    rw [hu, hval w₁, hval w₂, canonicalNormSection_real hw₁ E₁ hE₁,
+      canonicalNormSection_real hw₂ E₂ hE₂] at hprob
+    have hpos : 0 < (t.val : ℝ) ^ (Module.finrank ℚ F : ℝ)⁻¹ :=
+      Real.rpow_pos_of_pos (NNReal.coe_pos.mpr t.ne_zero.bot_lt) _
+    simpa [Complex.ofReal_ne_zero.mpr hpos.ne'] using hprob
+
+end GlobalCharacter
+
+/-! ## Repeated poles and the common shift -/
+
+/-- The secondary-to-primary ratio of the logarithms of the residue sizes. -/
+def quarticLogRatio : ℝ := Real.log 17 / Real.log 49
+
+private theorem quartic_primary_log_ne_zero : (Real.log 49 : ℂ) ≠ 0 :=
+  Complex.ofReal_ne_zero.mpr (Real.log_pos (by norm_num : (1 : ℝ) < 49)).ne'
+
+theorem quarticLogRatio_irrational : Irrational quarticLogRatio := by
+  intro ⟨r, hr⟩
+  have h49 : 0 < Real.log 49 := Real.log_pos (by norm_num)
+  have h17 : 0 < Real.log 17 := Real.log_pos (by norm_num)
+  have hrpos : 0 < (r : ℝ) := hr ▸ div_pos h17 h49
+  have hrden : 0 < (r.den : ℝ) := by exact_mod_cast r.den_pos
+  have hnum : 0 ≤ r.num := by
+    have : 0 < (r.num : ℝ) := by
+      rw [Rat.cast_def] at hrpos
+      simpa only [zero_mul] using (lt_div_iff₀ hrden).mp hrpos
+    exact_mod_cast this.le
+  let m := r.num.toNat
+  have hm : (m : ℝ) = (r.num : ℝ) := by
+    exact_mod_cast Int.toNat_of_nonneg hnum
+  have hlogs : (r.den : ℝ) * Real.log 17 = (m : ℝ) * Real.log 49 := by
+    rw [Rat.cast_def, quarticLogRatio, ← hm] at hr
+    have hx := (div_eq_div_iff hrden.ne' h49.ne').mp hr
+    linarith
+  have hpowers := congrArg Real.exp hlogs
+  rw [Real.exp_nat_mul, Real.exp_nat_mul, Real.exp_log (by norm_num : (0 : ℝ) < 17),
+    Real.exp_log (by norm_num : (0 : ℝ) < 49)] at hpowers
+  have hpowNat : (17 : ℕ) ^ r.den = 49 ^ m := by exact_mod_cast hpowers
+  have hdvd : 17 ∣ (49 : ℕ) ^ m := hpowNat ▸ dvd_pow_self 17 r.den_pos.ne'
+  exact (by decide : ¬ (17 : ℕ) ∣ 49) ((by decide : Nat.Prime 17).dvd_of_dvd_pow hdvd)
+
+/-- The repeated primary pole height when the two places of norm 49 have phase one. -/
+def quarticPoleHeight (n : ℤ) : ℂ :=
+  (n : ℂ) * (2 * Real.pi * Complex.I) / (Real.log 49 : ℂ)
+
+/-- Distinct integers label distinct centers of the repeated primary poles. -/
+theorem quarticPoleHeight_injective : Function.Injective quarticPoleHeight := by
+  intro m n h
+  have hperiod : (2 * Real.pi * Complex.I : ℂ) ≠ 0 :=
+    mul_ne_zero (mul_ne_zero (by norm_num) (Complex.ofReal_ne_zero.mpr Real.pi_ne_zero))
+      Complex.I_ne_zero
+  have heq : (m : ℂ) * ((2 * Real.pi * Complex.I) / (Real.log 49 : ℂ)) =
+      (n : ℂ) * ((2 * Real.pi * Complex.I) / (Real.log 49 : ℂ)) := by
+    simpa only [quarticPoleHeight, mul_div_assoc] using h
+  exact_mod_cast mul_right_cancel₀ (div_ne_zero hperiod quartic_primary_log_ne_zero) heq
+
+/-- Rotation from one primary pole to the next at a place of norm 17. -/
+def quarticRotation : Circle := AddCircle.toCircle ((-quarticLogRatio : ℝ) : AddCircle (1 : ℝ))
+
+theorem quarticRotation_coe : (quarticRotation : ℂ) =
+    Complex.exp (-((quarticLogRatio : ℂ) * (2 * Real.pi * Complex.I))) := by
+  rw [quarticRotation, AddCircle.toCircle_apply_mk, Circle.coe_exp]
+  congr 1
+  push_cast
+  ring
+
+theorem quartic_pole (n : ℤ) : Complex.exp (-(Real.log 49 : ℂ) * quarticPoleHeight n) = 1 := by
+  rw [show -(Real.log 49 : ℂ) * quarticPoleHeight n =
+      (-(n : ℤ) : ℂ) * (2 * Real.pi * Complex.I) by
+    unfold quarticPoleHeight
+    rw [← mul_div_assoc]
+    apply (div_eq_iff quartic_primary_log_ne_zero).mpr
+    ring]
+  simpa only [Int.cast_neg] using Complex.exp_int_mul_two_pi_mul_I (-n)
+
+/-- The outside-prime value at the `n`th primary pole, starting at phase `a`. -/
+def quarticPoleValue (a : ℂ) (n : ℤ) : ℂ := a * (quarticRotation : ℂ) ^ n
+
+theorem quarticPoleValue_eq (a : ℂ) (n : ℤ) : quarticPoleValue a n =
+    a * Complex.exp (-(Real.log 17 : ℂ) * quarticPoleHeight n) := by
+  rw [quarticPoleValue, quarticRotation_coe, ← Complex.exp_int_mul]
+  congr 2
+  unfold quarticLogRatio quarticPoleHeight
+  push_cast
+  ring
+
+/-- The strict Euler-factor cutoff in the gap statement, at the nonzero offset of a double pole. -/
+def QuarticEligible (a : ℂ) (n : ℤ) : Prop := 1 < ‖(1 - quarticPoleValue a n)⁻¹‖
+
+/-- The common-shift exception in #7336 restricted to the quartic pole sequence. -/
+def QuarticCommonShift (a : ℂ) : Prop :=
+  ∃ σ : ℂ, ∃ N : ℕ, 0 < N ∧ ∀ n, QuarticEligible a n →
+    Complex.exp (N * (-(Real.log 49 : ℂ) * (quarticPoleHeight n - σ))) = 1 ∧
+    quarticPoleValue a n ^ N =
+      Complex.exp (N * (-(Real.log 17 : ℂ) * (quarticPoleHeight n - σ)))
+
+private theorem exp_shifted_pole (L σ : ℂ) (n : ℤ) (N : ℕ) :
+    Complex.exp (N * (-L * (quarticPoleHeight n - σ))) =
+      Complex.exp (N * (L * σ)) * Complex.exp (-L * quarticPoleHeight n) ^ N := by
+  rw [← Complex.exp_nat_mul, ← Complex.exp_add]
+  congr 1
+  ring
+
+private theorem quartic_commonShift_power (a : ℂ) (h : QuarticCommonShift a)
+    (hne : ∃ n, QuarticEligible a n) : ∃ N : ℕ, 0 < N ∧ ∃ k : ℤ,
+    a ^ N = Complex.exp ((quarticLogRatio : ℂ) * (2 * Real.pi * Complex.I)) ^ k := by
+  obtain ⟨σ, N, hN, hclear⟩ := h
+  obtain ⟨n, hn⟩ := hne
+  obtain ⟨hP, hQ⟩ := hclear n hn
+  rw [exp_shifted_pole, quartic_pole, one_pow, mul_one] at hP
+  rw [quarticPoleValue_eq, mul_pow, exp_shifted_pole] at hQ
+  have hphase := mul_right_cancel₀ (pow_ne_zero N (Complex.exp_ne_zero _)) hQ
+  obtain ⟨k, hk⟩ := Complex.exp_eq_one_iff.mp hP
+  have hshift : (N : ℂ) * ((Real.log 17 : ℂ) * σ) =
+      (k : ℂ) * ((quarticLogRatio : ℂ) * (2 * Real.pi * Complex.I)) := by
+    unfold quarticLogRatio
+    push_cast
+    rw [div_mul_eq_mul_div, ← mul_div_assoc]
+    apply (eq_div_iff quartic_primary_log_ne_zero).mpr
+    linear_combination (Real.log 17 : ℂ) * hk
+  refine ⟨N, hN, k, ?_⟩
+  rw [← Complex.exp_int_mul, ← hshift]
+  exact hphase
+
+/-- Two multiplicatively independent phases cannot both have a common shift on the same
+pair of pole lattices. -/
+theorem not_both_quarticCommonShift (a b : ℂ) (hb : b ≠ 0)
+    (hind : ∀ m n : ℤ, a ^ m * b ^ n = 1 → m = 0 ∧ n = 0)
+    (haEligible : ∃ n, QuarticEligible a n) (hbEligible : ∃ n, QuarticEligible b n) :
+    ¬ (QuarticCommonShift a ∧ QuarticCommonShift b) := by
+  rintro ⟨ha, hbShift⟩
+  obtain ⟨M, hM, k, hk⟩ := quartic_commonShift_power a ha haEligible
+  obtain ⟨N, hN, l, hl⟩ := quartic_commonShift_power b hbShift hbEligible
+  have hpowers : a ^ ((M : ℤ) * l) = b ^ ((N : ℤ) * k) := by
+    rw [zpow_mul, zpow_mul, zpow_natCast, zpow_natCast, hk, hl, ← zpow_mul, ← zpow_mul,
+      mul_comm k l]
+  have hmix : a ^ ((M : ℤ) * l) * b ^ (-((N : ℤ) * k)) = 1 := by
+    rw [hpowers, zpow_neg, mul_inv_cancel₀ (zpow_ne_zero _ hb)]
+  have hl₀ : l = 0 := (mul_eq_zero.mp (hind _ _ hmix).1).resolve_left (by exact_mod_cast hM.ne')
+  have hN₀ : (N : ℤ) = 0 := (hind 0 N (by simpa [hl₀] using hl)).2
+  exact hN.ne' (by exact_mod_cast hN₀)
+
+private theorem quarticCommonShift_of_coincidence (a : ℂ) (n : ℤ)
+    (h : quarticPoleValue a n = 1) : QuarticCommonShift a := by
+  have ha : a = Complex.exp ((Real.log 17 : ℂ) * quarticPoleHeight n) := by
+    apply mul_right_cancel₀ (Complex.exp_ne_zero (-(Real.log 17 : ℂ) * quarticPoleHeight n))
+    rw [← quarticPoleValue_eq, h, ← Complex.exp_add]
+    simp
+  refine ⟨quarticPoleHeight n, 1, by decide, fun m _ ↦ ⟨?_, ?_⟩⟩
+  · rw [exp_shifted_pole, Nat.cast_one, one_mul, quartic_pole, one_pow, mul_one]
+    have hneg := quartic_pole n
+    rw [neg_mul, Complex.exp_neg] at hneg
+    simpa using congrArg (fun x : ℂ ↦ x⁻¹) hneg
+  · rw [exp_shifted_pole]
+    simp only [Nat.cast_one, one_mul, pow_one, quarticPoleValue_eq, ha]
+
+theorem quarticPoleValue_ne_one_of_noCommonShift (a : ℂ) (h : ¬ QuarticCommonShift a)
+    (n : ℤ) : quarticPoleValue a n ≠ 1 := fun he ↦ h (quarticCommonShift_of_coincidence a n he)
+
+private theorem quarticRotation_dense : DenseRange (fun n : ℤ ↦ quarticRotation ^ n) := by
+  let e := AddCircle.homeomorphCircle (T := (1 : ℝ)) one_ne_zero
+  have h : DenseRange (fun n : ℤ ↦ n • ((-quarticLogRatio : ℝ) : AddCircle (1 : ℝ))) :=
+    AddCircle.denseRange_zsmul_coe_iff.mpr (by simpa using quarticLogRatio_irrational.neg)
+  have hc := e.surjective.denseRange.comp h e.continuous
+  change DenseRange (fun n : ℤ ↦ e (n • ((-quarticLogRatio : ℝ) : AddCircle (1 : ℝ)))) at hc
+  simpa only [e, AddCircle.homeomorphCircle_apply, AddCircle.toCircle_zsmul, quarticRotation]
+    using hc
+
+/-- The dense rotation at norm 17 approaches the pole without hitting it at the
+chosen indices, regardless of whether an exact coincidence occurs elsewhere. -/
+theorem quarticPoleValue_approaches_one (a : ℂ) (ha : ‖a‖ = 1) (ε : ℝ) (hε : 0 < ε) :
+    ∃ n : ℤ, 0 < ‖1 - quarticPoleValue a n‖ ∧ ‖1 - quarticPoleValue a n‖ < ε := by
+  let u : Circle := ⟨a, by
+    change a ∈ Metric.sphere (0 : ℂ) 1
+    exact mem_sphere_zero_iff_norm.mpr ha⟩
+  have hmul : Function.Surjective (fun z : Circle ↦ u * z) := by
+    intro z
+    exact ⟨u⁻¹ * z, by simp⟩
+  have hd : DenseRange (fun n : ℤ ↦ u * quarticRotation ^ n) :=
+    hmul.denseRange.comp quarticRotation_dense (continuous_const.mul continuous_id)
+  have hcontinuous : Continuous (fun x : ℝ ↦ dist (Circle.exp x) (1 : Circle)) :=
+    Circle.exp.continuous.dist continuous_const
+  have hnear : ∀ᶠ x in 𝓝 (0 : ℝ), dist (Circle.exp x) (1 : Circle) < ε :=
+    hcontinuous.continuousAt.eventually_lt continuousAt_const (by simpa using hε)
+  have hpos : (0 : ℝ) < 2 * Real.pi := by positivity
+  obtain ⟨x, hx, hi⟩ :=
+    ((hnear.filter_mono nhdsWithin_le_nhds).and (Ioo_mem_nhdsGT hpos)).exists
+  have hne : Circle.exp x ≠ 1 := by
+    intro he
+    have hinj := Circle.exp_injOn_Ico (a := 0) (b := 2 * Real.pi) (by simp)
+    have hx₀ := hinj (Ioo_subset_Ico_self hi) ⟨le_rfl, hpos⟩ (he.trans Circle.exp_zero.symm)
+    exact hi.1.ne' hx₀
+  let W : Set Circle := Metric.ball 1 ε \ {1}
+  have hW : IsOpen W := Metric.isOpen_ball.sdiff isClosed_singleton
+  have hWne : W.Nonempty := ⟨Circle.exp x, hx, hne⟩
+  obtain ⟨z, hz, ⟨n, rfl⟩⟩ := Dense.inter_open_nonempty hd W hW hWne
+  have hval : ((u * quarticRotation ^ n : Circle) : ℂ) = quarticPoleValue a n := by
+    rw [Circle.coe_mul, Circle.coe_zpow, quarticPoleValue]
+  have hn : quarticPoleValue a n ≠ 1 := fun h ↦ hz.2 (Circle.ext (by
+    rwa [hval, Circle.coe_one]))
+  refine ⟨n, norm_pos_iff.mpr (sub_ne_zero.mpr hn.symm), ?_⟩
+  have hdist : dist (u * quarticRotation ^ n) (1 : Circle) < ε := hz.1
+  change dist ((u * quarticRotation ^ n : Circle) : ℂ) ((1 : Circle) : ℂ) < ε at hdist
+  rw [norm_sub_rev]
+  simpa only [hval, Circle.coe_one, dist_eq_norm] using hdist
+
+theorem quarticEligible_exists (a : ℂ) (ha : ‖a‖ = 1) : ∃ n, QuarticEligible a n := by
+  obtain ⟨n, hn, hn'⟩ := quarticPoleValue_approaches_one a ha 1 zero_lt_one
+  exact ⟨n, by rwa [QuarticEligible, norm_inv, one_lt_inv₀ hn]⟩
+
+/-- The Euler values at eligible double primary poles are unbounded. -/
+theorem quarticEligible_euler_unbounded (a : ℂ) (ha : ‖a‖ = 1) :
+    ¬ BddAbove ((fun n : ℤ ↦ ‖(1 - quarticPoleValue a n)⁻¹‖) '' {n | QuarticEligible a n}) := by
+  rintro ⟨M, hM⟩
+  have hM' : 1 ≤ max M 1 := le_max_right _ _
+  have hMpos : 0 < max M 1 := zero_lt_one.trans_le hM'
+  obtain ⟨n, hn, hn'⟩ := quarticPoleValue_approaches_one a ha _ (inv_pos.mpr hMpos)
+  have hlt : max M 1 < ‖(1 - quarticPoleValue a n)⁻¹‖ := by
+    rw [norm_inv]
+    simpa only [inv_inv] using (inv_lt_inv₀ (inv_pos.mpr hMpos) hn).mpr hn'
+  have he : QuarticEligible a n := hM'.trans_lt hlt
+  exact (not_lt_of_ge (hM (mem_image_of_mem _ he))) ((le_max_left _ _).trans_lt hlt)
+
+theorem quarticEligible_infinite (a : ℂ) (ha : ‖a‖ = 1) :
+    {n : ℤ | QuarticEligible a n}.Infinite := by
+  intro hfin
+  exact quarticEligible_euler_unbounded a ha (hfin.image _).bddAbove
+
+/-- The two secondary phases cannot both admit the common shift of #7336. -/
+theorem quarticBenchmark_noCommonShift :
+    ¬ QuarticCommonShift quarticPhasePlus ∨ ¬ QuarticCommonShift quarticPhaseMinus := by
+  by_cases h : QuarticCommonShift quarticPhasePlus
+  · right
+    intro hb
+    have hb₀ : quarticPhaseMinus ≠ 0 := norm_ne_zero_iff.mp (by simp [norm_quarticPhaseMinus])
+    exact not_both_quarticCommonShift _ _ hb₀ quarticPhases_independent
+      (quarticEligible_exists _ norm_quarticPhasePlus)
+      (quarticEligible_exists _ norm_quarticPhaseMinus) ⟨h, hb⟩
+  · exact Or.inl h
+
+/-- At least one of the two phases gives infinitely many eligible pole heights, unbounded Euler
+values, and no clearing shift or exact coincidence. -/
+theorem quarticBenchmark_shiftedExample :
+    ∃ a ∈ ({quarticPhasePlus, quarticPhaseMinus} : Set ℂ),
+      (quarticPoleHeight '' {n : ℤ | QuarticEligible a n}).Infinite ∧
+      ¬ BddAbove ((fun n : ℤ ↦ ‖(1 - quarticPoleValue a n)⁻¹‖) '' {n | QuarticEligible a n}) ∧
+      ¬ QuarticCommonShift a ∧ ∀ n, quarticPoleValue a n ≠ 1 := by
+  have hexample (a : ℂ) (ha : ‖a‖ = 1) (hshift : ¬ QuarticCommonShift a) :
+      (quarticPoleHeight '' {n : ℤ | QuarticEligible a n}).Infinite ∧
+      ¬ BddAbove ((fun n : ℤ ↦ ‖(1 - quarticPoleValue a n)⁻¹‖) '' {n | QuarticEligible a n}) ∧
+      ¬ QuarticCommonShift a ∧ ∀ n, quarticPoleValue a n ≠ 1 :=
+    ⟨(Set.infinite_image_iff quarticPoleHeight_injective.injOn).mpr (quarticEligible_infinite a ha),
+      quarticEligible_euler_unbounded a ha,
+      hshift, quarticPoleValue_ne_one_of_noCommonShift a hshift⟩
+  rcases quarticBenchmark_noCommonShift with h | h
+  · exact ⟨quarticPhasePlus, by simp, hexample _ norm_quarticPhasePlus h⟩
+  · exact ⟨quarticPhaseMinus, by simp, hexample _ norm_quarticPhaseMinus h⟩
+
+/-! ## Squared-height records -/
+
+private theorem norm_one_sub_exp_turn (x : ℝ) :
+    ‖1 - Complex.exp ((2 * Real.pi * Complex.I) * (x : ℂ))‖ =
+      2 * |Real.sin (Real.pi * x)| := by
+  have hx : (2 * (Real.pi : ℂ) * Complex.I) * (x : ℂ) =
+      Complex.I * ((2 * Real.pi * x : ℝ) : ℂ) := by
+    push_cast
+    ring
+  rw [norm_sub_rev, hx, Complex.norm_exp_I_mul_ofReal_sub_one, Real.norm_eq_abs, abs_mul,
+    abs_of_pos (by norm_num : (0 : ℝ) < 2), show 2 * Real.pi * x / 2 = Real.pi * x by ring]
+
+private theorem norm_one_sub_exp_turn_le (x : ℝ) :
+    ‖1 - Complex.exp ((2 * Real.pi * Complex.I) * (x : ℂ))‖ ≤ 2 * Real.pi * |x| := by
+  rw [norm_one_sub_exp_turn]
+  calc
+    _ ≤ 2 * |Real.pi * x| := mul_le_mul_of_nonneg_left Real.abs_sin_le_abs (by norm_num)
+    _ = _ := by rw [abs_mul, abs_of_pos Real.pi_pos, mul_assoc]
+
+private theorem norm_one_sub_exp_turn_eq_sin_abs {x : ℝ} (hx : |x| ≤ 1 / 2) :
+    ‖1 - Complex.exp ((2 * Real.pi * Complex.I) * (x : ℂ))‖ =
+      2 * Real.sin (Real.pi * |x|) := by
+  have hπ : |Real.pi * x| ≤ Real.pi := by
+    rw [abs_mul, abs_of_pos Real.pi_pos]
+    exact mul_le_of_le_one_right Real.pi_pos.le (hx.trans (by norm_num))
+  rw [norm_one_sub_exp_turn, Real.abs_sin_eq_sin_abs_of_abs_le_pi hπ, abs_mul,
+    abs_of_pos Real.pi_pos]
+
+private theorem norm_one_sub_exp_turn_mono {x y : ℝ} (hy : |y| ≤ 1 / 2) (hxy : |x| ≤ |y|) :
+    ‖1 - Complex.exp ((2 * Real.pi * Complex.I) * (x : ℂ))‖ ≤
+      ‖1 - Complex.exp ((2 * Real.pi * Complex.I) * (y : ℂ))‖ := by
+  rw [norm_one_sub_exp_turn_eq_sin_abs (hxy.trans hy), norm_one_sub_exp_turn_eq_sin_abs hy]
+  apply mul_le_mul_of_nonneg_left _ (by norm_num)
+  apply Real.sin_le_sin_of_le_of_le_pi_div_two
+  · linarith [Real.pi_pos, mul_nonneg Real.pi_pos.le (abs_nonneg x)]
+  · simpa only [mul_one_div] using mul_le_mul_of_nonneg_left hy Real.pi_pos.le
+  · exact mul_le_mul_of_nonneg_left hxy Real.pi_pos.le
+
+private theorem abs_add_or_sub_le_of_abs_le_two_mul {x y : ℝ} (hy : |y| ≤ 2 * |x|) :
+    |x + y| ≤ |x| ∨ |x - y| ≤ |x| := by
+  by_cases hx : 0 ≤ x
+  · rw [abs_of_nonneg hx] at hy ⊢
+    by_cases hy₀ : 0 ≤ y
+    · rw [abs_of_nonneg hy₀] at hy
+      exact Or.inr (abs_le.mpr ⟨by linarith, by linarith⟩)
+    · rw [abs_of_nonpos (le_of_not_ge hy₀)] at hy
+      exact Or.inl (abs_le.mpr ⟨by linarith, by linarith⟩)
+  · rw [abs_of_nonpos (le_of_not_ge hx)] at hy ⊢
+    by_cases hy₀ : 0 ≤ y
+    · rw [abs_of_nonneg hy₀] at hy
+      exact Or.inl (abs_le.mpr ⟨by linarith, by linarith⟩)
+    · rw [abs_of_nonpos (le_of_not_ge hy₀)] at hy
+      exact Or.inr (abs_le.mpr ⟨by linarith, by linarith⟩)
+
+private theorem norm_one_sub_exp_turn_signed_step {x y : ℝ}
+    (hx : |x| ≤ 1 / 2) (hy : |y| ≤ 2 * |x|) :
+    ‖1 - Complex.exp ((2 * Real.pi * Complex.I) * (↑(x + y) : ℂ))‖ ≤
+        ‖1 - Complex.exp ((2 * Real.pi * Complex.I) * (x : ℂ))‖ ∨
+      ‖1 - Complex.exp ((2 * Real.pi * Complex.I) * (↑(x - y) : ℂ))‖ ≤
+        ‖1 - Complex.exp ((2 * Real.pi * Complex.I) * (x : ℂ))‖ :=
+  (abs_add_or_sub_le_of_abs_le_two_mul hy).imp
+    (norm_one_sub_exp_turn_mono hx) (norm_one_sub_exp_turn_mono hx)
+
+private theorem exists_turn_of_norm_eq_one {z : ℂ} (hz : ‖z‖ = 1) :
+    ∃ x : ℝ, |x| ≤ 1 / 2 ∧ Complex.exp ((2 * Real.pi * Complex.I) * (x : ℂ)) = z := by
+  have hπ : 0 < 2 * Real.pi := by positivity
+  refine ⟨z.arg / (2 * Real.pi), ?_, ?_⟩
+  · rw [abs_div, abs_of_pos hπ, div_le_iff₀ hπ]
+    linarith [Complex.abs_arg_le_pi z]
+  · have harg : ((2 * Real.pi * Complex.I) * (↑(z.arg / (2 * Real.pi)) : ℂ)) =
+        (z.arg : ℂ) * Complex.I := by
+      push_cast
+      field_simp [Complex.ofReal_ne_zero.mpr Real.pi_ne_zero]
+    rw [harg]
+    simpa only [hz, Complex.ofReal_one, one_mul] using Complex.norm_mul_exp_arg_mul_I z
+
+private theorem quarticPoleValue_add_exp (a : ℂ) (n k p : ℤ) :
+    quarticPoleValue a (n + k) = quarticPoleValue a n *
+      Complex.exp ((2 * Real.pi * Complex.I) * (((p : ℝ) - (k : ℝ) * quarticLogRatio : ℝ) : ℂ)) := by
+  unfold quarticPoleValue
+  rw [zpow_add₀ (Circle.coe_ne_zero quarticRotation), ← mul_assoc]
+  congr 1
+  rw [quarticRotation_coe, ← Complex.exp_int_mul]
+  have he : (2 * Real.pi * Complex.I) * (((p : ℝ) - (k : ℝ) * quarticLogRatio : ℝ) : ℂ) =
+      (p : ℂ) * (2 * Real.pi * Complex.I) + (k : ℂ) * (-((quarticLogRatio : ℂ) * (2 * Real.pi * Complex.I))) := by
+    push_cast
+    ring
+  rw [he, Complex.exp_add, Complex.exp_int_mul_two_pi_mul_I, one_mul]
+
+private theorem quarticPoleValue_dirichlet {Q : ℕ} (hQ : 0 < Q) (a : ℂ) (n : ℤ) :
+    ∃ q : ℕ, 0 < q ∧ q ≤ Q ∧ ∃ y : ℝ, |y| ≤ 1 / ((Q : ℝ) + 1) ∧
+      quarticPoleValue a (n + q) =
+        quarticPoleValue a n * Complex.exp ((2 * Real.pi * Complex.I) * (-(y : ℂ))) ∧
+      quarticPoleValue a (n - q) =
+        quarticPoleValue a n * Complex.exp ((2 * Real.pi * Complex.I) * (y : ℂ)) := by
+  obtain ⟨q, hq, hqQ, hr⟩ := Real.exists_nat_abs_mul_sub_round_le quarticLogRatio hQ
+  let p : ℤ := round ((q : ℝ) * quarticLogRatio)
+  refine ⟨q, hq, hqQ, (q : ℝ) * quarticLogRatio - (p : ℝ), hr, ?_, ?_⟩
+  · rw [quarticPoleValue_add_exp a n q p]
+    push_cast
+    ring_nf
+  · rw [sub_eq_add_neg, quarticPoleValue_add_exp a n (-(q : ℤ)) (-p)]
+    push_cast
+    ring_nf
+
+/-- A quartic pole is a record when its outside Euler denominator is strictly smaller
+than at every other eligible center through squared height. -/
+def QuarticSquaredHeightRecord (a : ℂ) (n : ℤ) : Prop :=
+  QuarticEligible a n ∧ ∀ m : ℤ, m ≠ n → QuarticEligible a m →
+    2 + ‖quarticPoleHeight m‖ ≤ (2 + ‖quarticPoleHeight n‖) ^ 2 →
+    ‖1 - quarticPoleValue a n‖ < ‖1 - quarticPoleValue a m‖
+
+private theorem quarticPoleHeight_norm (n : ℤ) :
+    ‖quarticPoleHeight n‖ = (2 * Real.pi / Real.log 49) * |(n : ℝ)| := by
+  have hlog : 0 < Real.log 49 := Real.log_pos (by norm_num)
+  rw [quarticPoleHeight, norm_div, norm_mul, norm_mul, norm_mul, Complex.norm_intCast,
+    Complex.norm_ofNat, Complex.norm_real, Real.norm_eq_abs, abs_of_pos Real.pi_pos,
+    Complex.norm_I, mul_one, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hlog]
+  ring
+
+/-- A nonzero squared-height record for a quartic phase with no clearing shift has
+Euler denominator strictly smaller than \(\log(49)/(2n^2)\). -/
+theorem quarticSquaredHeightRecord_bound (a : ℂ) (ha : ‖a‖ = 1) (hclear : ¬ QuarticCommonShift a)
+    (n : ℤ) (hn : n ≠ 0) (hr : QuarticSquaredHeightRecord a n) :
+    ‖1 - quarticPoleValue a n‖ < Real.log 49 / (2 * (n : ℝ) ^ 2) := by
+  let c := 2 * Real.pi / Real.log 49
+  -- The comparison window leaves room for this step in both directions.
+  let limit := c * (n : ℝ) ^ 2 + 3 * |(n : ℝ)| + 2 / c
+  let Q := ⌊limit⌋₊
+  have hlog : 0 < Real.log 49 := Real.log_pos (by norm_num)
+  have hc : 0 < c := div_pos (by positivity) hlog
+  have hnReal : (n : ℝ) ≠ 0 := by exact_mod_cast hn
+  have hnAbs : 1 ≤ |(n : ℝ)| := by exact_mod_cast Int.one_le_abs hn
+  have limit_ge_one : 1 ≤ limit := by
+    dsimp only [limit]
+    linarith [show 0 ≤ c * (n : ℝ) ^ 2 by positivity, show 0 ≤ 2 / c by positivity]
+  have hQ : 0 < Q := by
+    have hQ₁ : 1 ≤ Q := Nat.le_floor (by exact_mod_cast limit_ge_one)
+    omega
+  obtain ⟨q, hq, hqQ, y, hy, hplus, hminus⟩ := quarticPoleValue_dirichlet hQ a n
+  have hq_le : (q : ℝ) ≤ limit := (Nat.cast_le.mpr hqQ).trans
+    (Nat.floor_le (by linarith : 0 ≤ limit))
+  have hwindow (m : ℤ) (hm : |(m : ℝ)| ≤ |(n : ℝ)| + (q : ℝ)) :
+      2 + ‖quarticPoleHeight m‖ ≤ (2 + ‖quarticPoleHeight n‖) ^ 2 := by
+    rw [quarticPoleHeight_norm, quarticPoleHeight_norm]
+    change 2 + c * |(m : ℝ)| ≤ (2 + c * |(n : ℝ)|) ^ 2
+    calc
+      _ ≤ 2 + c * (|(n : ℝ)| + (q : ℝ)) := by gcongr
+      _ ≤ 2 + c * (|(n : ℝ)| + limit) := by gcongr
+      _ = _ := by
+        dsimp only [limit]
+        rw [← sq_abs (n : ℝ)]
+        have hdiv : c * (2 / c) = 2 := by
+          rw [← mul_div_assoc, mul_div_cancel_left₀ _ hc.ne']
+        linear_combination hdiv
+  have hwindowPlus : 2 + ‖quarticPoleHeight (n + q)‖ ≤ (2 + ‖quarticPoleHeight n‖) ^ 2 := by
+    apply hwindow
+    push_cast
+    simpa only [abs_of_nonneg (show 0 ≤ (q : ℝ) from Nat.cast_nonneg q)] using abs_add_le (n : ℝ) (q : ℝ)
+  have hwindowMinus : 2 + ‖quarticPoleHeight (n - q)‖ ≤ (2 + ‖quarticPoleHeight n‖) ^ 2 := by
+    apply hwindow
+    push_cast
+    simpa only [abs_of_nonneg (show 0 ≤ (q : ℝ) from Nat.cast_nonneg q)] using abs_sub (n : ℝ) (q : ℝ)
+  have hnorm : ‖quarticPoleValue a n‖ = 1 := by
+    simp [quarticPoleValue, ha, norm_zpow, Circle.norm_coe]
+  obtain ⟨x, hx, hxn⟩ := exists_turn_of_norm_eq_one hnorm
+  have hlt : ‖1 - quarticPoleValue a n‖ < 1 := by
+    have hp := norm_pos_iff.mpr (sub_ne_zero.mpr
+      (quarticPoleValue_ne_one_of_noCommonShift a hclear n).symm)
+    have h := hr.1
+    rwa [QuarticEligible, norm_inv, one_lt_inv₀ hp] at h
+  have hno (m : ℤ) (hm : m ≠ n) (hw : 2 + ‖quarticPoleHeight m‖ ≤ (2 + ‖quarticPoleHeight n‖) ^ 2)
+      (hle : ‖1 - quarticPoleValue a m‖ ≤ ‖1 - quarticPoleValue a n‖) : False := by
+    have hp := norm_pos_iff.mpr (sub_ne_zero.mpr
+      (quarticPoleValue_ne_one_of_noCommonShift a hclear m).symm)
+    have he : QuarticEligible a m := by
+      rw [QuarticEligible, norm_inv, one_lt_inv₀ hp]
+      exact hle.trans_lt hlt
+    exact (not_lt_of_ge hle) (hr.2 m hm he hw)
+  have hsmall : 2 * |x| < |y| := by
+    by_contra! h
+    rcases norm_one_sub_exp_turn_signed_step hx h with hcmp | hcmp
+    · apply hno (n - q) (by omega) hwindowMinus
+      rw [hminus, ← hxn, ← Complex.exp_add]
+      push_cast at hcmp
+      rw [mul_add] at hcmp
+      exact hcmp
+    · apply hno (n + q) (by omega) hwindowPlus
+      rw [hplus, ← hxn, ← Complex.exp_add]
+      push_cast at hcmp
+      simpa only [sub_eq_add_neg, mul_add, mul_neg] using hcmp
+  have hQbig : c * (n : ℝ) ^ 2 < (Q : ℝ) + 1 := by
+    refine lt_of_le_of_lt ?_ (Nat.lt_floor_add_one limit)
+    dsimp only [limit]
+    linarith [show 0 ≤ 3 * |(n : ℝ)| by positivity, show 0 ≤ 2 / c by positivity]
+  calc
+    _ ≤ 2 * Real.pi * |x| := by rw [← hxn]; exact norm_one_sub_exp_turn_le x
+    _ = Real.pi * (2 * |x|) := by ring
+    _ < Real.pi * (1 / ((Q : ℝ) + 1)) :=
+      mul_lt_mul_of_pos_left (hsmall.trans_le hy) Real.pi_pos
+    _ = Real.pi / ((Q : ℝ) + 1) := by ring
+    _ < Real.pi / (c * (n : ℝ) ^ 2) :=
+      div_lt_div_of_pos_left Real.pi_pos (mul_pos hc (sq_pos_of_ne_zero hnReal)) hQbig
+    _ = _ := by
+      dsimp [c]
+      field_simp [Real.pi_ne_zero, hlog.ne', hnReal]
+
+/-! ## Mixed chord estimate -/
+
+private theorem norm_one_sub_mul_le {x y : ℂ} (hx : ‖x‖ = 1) :
+    ‖1 - x * y‖ ≤ ‖1 - x‖ + ‖1 - y‖ := by
+  calc
+    ‖1 - x * y‖ = ‖(1 - x) + x * (1 - y)‖ := by ring_nf
+    _ ≤ ‖1 - x‖ + ‖x * (1 - y)‖ := norm_add_le _ _
+    _ = ‖1 - x‖ + ‖1 - y‖ := by rw [norm_mul, hx, one_mul]
+
+private theorem norm_one_sub_inv {x : ℂ} (hx : ‖x‖ = 1) :
+    ‖1 - x⁻¹‖ = ‖1 - x‖ := by
+  have hne : x ≠ 0 := by intro h; simp [h] at hx
+  calc
+    ‖1 - x⁻¹‖ = ‖x‖ * ‖1 - x⁻¹‖ := by rw [hx, one_mul]
+    _ = ‖x * (1 - x⁻¹)‖ := (norm_mul _ _).symm
+    _ = ‖x - 1‖ := by rw [mul_sub, mul_one, mul_inv_cancel₀ hne]
+    _ = ‖1 - x‖ := norm_sub_rev _ _
+
+private theorem norm_one_sub_zpow_le {x : ℂ} (hx : ‖x‖ = 1) (n : ℤ) :
+    ‖1 - x ^ n‖ ≤ |(n : ℝ)| * ‖1 - x‖ := by
+  have hNat (k : ℕ) : ‖1 - x ^ k‖ ≤ (k : ℝ) * ‖1 - x‖ := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [pow_succ, Nat.cast_succ, add_mul, one_mul]
+      exact (norm_one_sub_mul_le (by simp [norm_pow, hx])).trans (add_le_add_left ih _)
+  cases n with
+  | ofNat n => simpa using hNat n
+  | negSucc n =>
+    rw [zpow_negSucc, norm_one_sub_inv (by simp [norm_pow, hx])]
+    have hn : ((Int.negSucc n : ℤ) : ℝ) = -((n + 1 : ℕ) : ℝ) := by
+      push_cast
+      ring
+    rw [hn, abs_neg, abs_of_nonneg (by positivity)]
+    exact hNat (n + 1)
+
+/-- Removing the common rotation couples the two denominators at distinct heights. -/
+private theorem mixedChordBound (a b t : ℂ) (ha : ‖a‖ = 1) (hb : ‖b‖ = 1) (ht : ‖t‖ = 1)
+    (m n : ℤ) :
+    ‖1 - a ^ m * b ^ (-n)‖ ≤
+      |(m : ℝ)| * ‖1 - a * t ^ n‖ + |(n : ℝ)| * ‖1 - b * t ^ m‖ := by
+  have ht0 : t ≠ 0 := by intro h; simp [h] at ht
+  have hleft : ‖a * t ^ n‖ = 1 := by simp [norm_zpow, ha, ht]
+  have hright : ‖b * t ^ m‖ = 1 := by simp [norm_zpow, hb, ht]
+  have hcancel : (a * t ^ n) ^ m * (b * t ^ m) ^ (-n) = a ^ m * b ^ (-n) := by
+    calc
+      _ = a ^ m * b ^ (-n) * (t ^ (n * m) * t ^ (m * (-n))) := by
+        simp only [mul_zpow, zpow_mul]
+        ac_rfl
+      _ = a ^ m * b ^ (-n) := by
+        rw [← zpow_add₀ ht0, show n * m + m * (-n) = 0 by ring, zpow_zero, mul_one]
+  rw [← hcancel]
+  have h := norm_one_sub_mul_le (x := (a * t ^ n) ^ m) (y := (b * t ^ m) ^ (-n))
+    (by rw [norm_zpow, hleft, one_zpow])
+  exact h.trans (add_le_add (norm_one_sub_zpow_le hleft m)
+    (by simpa only [Int.cast_neg, abs_neg] using norm_one_sub_zpow_le hright (-n)))
+
+/-- The principal logarithm on the unit circle is bounded by the chord length. -/
+private theorem norm_log_le_chord {w : ℂ} (hw : ‖w‖ = 1) :
+    (2 / Real.pi) * ‖Complex.log w‖ ≤ ‖1 - w‖ := by
+  have hlog : Complex.log w = Complex.I * (w.arg : ℂ) := by
+    simp [Complex.log, hw, mul_comm]
+  have harg : |w.arg / 2| ≤ Real.pi / 2 := by
+    rw [abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+    exact div_le_div_of_nonneg_right (Complex.abs_arg_le_pi w) (by norm_num)
+  have hwe : Complex.exp (Complex.I * (w.arg : ℂ)) = w := by
+    rw [← hlog]
+    exact Complex.exp_log (by intro h; simp [h] at hw)
+  have hchord : ‖1 - w‖ = 2 * |Real.sin (w.arg / 2)| := by
+    conv_lhs => rw [norm_sub_rev 1 w, ← hwe, Complex.norm_exp_I_mul_ofReal_sub_one]
+    rw [Real.norm_eq_abs, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+  rw [hlog, norm_mul, Complex.norm_I, one_mul, Complex.norm_real, Real.norm_eq_abs, hchord]
+  convert mul_le_mul_of_nonneg_left (Real.mul_abs_le_abs_sin harg) (by norm_num : (0 : ℝ) ≤ 2) using 1
+  rw [abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+  ring
+
+private theorem norm_log_unit_le_pi {w : ℂ} (hw : ‖w‖ = 1) : ‖Complex.log w‖ ≤ Real.pi := by
+  simpa [Complex.log, hw, Complex.norm_mul, Complex.norm_I, Complex.norm_real, Real.norm_eq_abs]
+    using Complex.abs_arg_le_pi w
+
+namespace LogarithmicForm
+
+/-- An inverse-polynomial lower bound for the nonidentity mixed powers of two fixed bases. -/
+private def PowerSeparation (a b : ℂ) : Prop :=
+  ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ, a ^ m / b ^ n ≠ 1 →
+    C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤ ‖a ^ m / b ^ n - 1‖
+
+/-- The winding integer disappears upon exponentiating the logarithmic form. -/
+private theorem exp_form {a b : ℂ} (ha : a ≠ 0) (hb : b ≠ 0) (m n k : ℤ) :
+    Complex.exp ((m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b -
+      (2 * (k : ℂ)) * Complex.log (-1)) = a ^ m / b ^ n := by
+  rw [show (2 * (k : ℂ)) * Complex.log (-1) = (k : ℂ) * (2 * Real.pi * Complex.I) by
+    rw [Complex.log_neg_one]; ring]
+  simp [Complex.exp_sub, Complex.exp_int_mul, Complex.exp_two_pi_mul_I, Complex.exp_log ha,
+    Complex.exp_log hb]
+
+/-- If both projections of the form exponentiate to one, every nonzero form has norm at least π. -/
+private theorem period_gap {z : ℂ} (hz : z ≠ 0) (he : Complex.exp (z + z) = 1) :
+    Real.pi ≤ ‖z‖ := by
+  obtain ⟨t, ht⟩ := Complex.exp_eq_one_iff.mp he
+  have ht0 : t ≠ 0 := by
+    rintro rfl
+    simp at ht
+    exact hz ht
+  have h1 : (1 : ℝ) ≤ |(t : ℝ)| := by
+    exact_mod_cast (Int.add_one_le_iff.mpr (abs_pos.mpr ht0))
+  have hn := congrArg norm ht
+  rw [← two_mul, norm_mul] at hn
+  simp only [Complex.norm_ofNat, norm_mul, Complex.norm_intCast, Complex.norm_real,
+    Real.norm_eq_abs, abs_of_pos Real.pi_pos, Complex.norm_I, mul_one] at hn
+  nlinarith [mul_le_mul_of_nonneg_right h1 Real.pi_pos.le]
+
+/-- Multiplication and division by the complex conjugate give the radial and angular products. -/
+private theorem projected_product {a b : ℂ} (m n : ℤ) :
+    a ^ m / b ^ n * conj (a ^ m / b ^ n) =
+        (a * conj a) ^ m / (b * conj b) ^ n ∧
+      a ^ m / b ^ n / conj (a ^ m / b ^ n) =
+        (a / conj a) ^ m / (b / conj b) ^ n := by
+  simp only [map_div₀, map_zpow₀, mul_zpow, div_zpow]
+  constructor <;> simp [div_eq_mul_inv, mul_assoc, mul_left_comm, mul_comm]
+
+/-- Two bounds for mixed powers, one radial and one angular, control every winding of the original form. -/
+private theorem lower_bound_of_projections {a b : ℂ} (ha : a ≠ 0) (hb : b ≠ 0)
+    (hp : PowerSeparation (a * conj a) (b * conj b))
+    (hu : PowerSeparation (a / conj a) (b / conj b)) :
+    ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n k : ℤ,
+      (m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b -
+          (2 * (k : ℂ)) * Complex.log (-1) ≠ 0 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)| + |(k : ℝ)|) ^ d ≤
+        ‖(m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b -
+          (2 * (k : ℂ)) * Complex.log (-1)‖ := by
+  obtain ⟨Cp, hCp, dp, hdp, hp⟩ := hp
+  obtain ⟨Cu, hCu, du, hdu, hu⟩ := hu
+  let C := min (1 / 2 : ℝ) (min Cp Cu / 4)
+  let d := max dp du
+  have hC : 0 < C := by dsimp [C]; positivity
+  refine ⟨C, hC, d, hdp.trans_le (le_max_left _ _), ?_⟩
+  intro m n k hL
+  let L := (m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b -
+    (2 * (k : ℂ)) * Complex.log (-1)
+  let H := 1 + |(m : ℝ)| + |(n : ℝ)|
+  let B := H + |(k : ℝ)|
+  change C / B ^ d ≤ ‖L‖
+  have hH : 1 ≤ H := by dsimp [H]; linarith [abs_nonneg (m : ℝ), abs_nonneg (n : ℝ)]
+  have hHB : H ≤ B := le_add_of_nonneg_right (abs_nonneg _)
+  have hB : 1 ≤ B := hH.trans hHB
+  have htr : C / B ^ d ≤ 1 / 2 := (div_le_self hC.le (one_le_pow₀ hB)).trans (min_le_left _ _)
+  by_cases hsmall : ‖L‖ < 1 / 2
+  · have he : Complex.exp L = a ^ m / b ^ n := exp_form ha hb m n k
+    have hplus : Complex.exp (L + conj L) = (a * conj a) ^ m / (b * conj b) ^ n := by
+      rw [Complex.exp_add, Complex.exp_conj, he, (projected_product (a := a) (b := b) m n).1]
+    have hminus : Complex.exp (L - conj L) = (a / conj a) ^ m / (b / conj b) ^ n := by
+      rw [Complex.exp_sub, Complex.exp_conj, he, (projected_product (a := a) (b := b) m n).2]
+    have bound (x : ℂ) (hx : ‖x‖ ≤ 2 * ‖L‖) (c : ℝ) (hc : 0 < c) (e : ℕ) (hed : e ≤ d)
+        (hC' : C ≤ c / 4) (hchord : c / H ^ e ≤ ‖Complex.exp x - 1‖) :
+        C / B ^ d ≤ ‖L‖ := by
+      have hden : H ^ e ≤ B ^ d := (pow_le_pow_left₀ (by positivity : 0 ≤ H) hHB _).trans
+        (pow_le_pow_right₀ hB hed)
+      have h1 := div_le_div_of_nonneg_left hc.le (pow_pos (by linarith : 0 < H) e) hden
+      have h2 := Complex.norm_exp_sub_one_le (x := x) (by linarith)
+      have h3 : C / B ^ d ≤ (c / B ^ d) / 4 := by
+        rw [div_right_comm]
+        exact div_le_div_of_nonneg_right hC' (by positivity)
+      linarith
+    by_cases hr : (a * conj a) ^ m / (b * conj b) ^ n = 1
+    · by_cases ht : (a / conj a) ^ m / (b / conj b) ^ n = 1
+      · have hper : Complex.exp (L + L) = 1 := by
+          rw [show L + L = (L + conj L) + (L - conj L) by ring, Complex.exp_add,
+            hplus, hminus, hr, ht, mul_one]
+        exact htr.trans (by linarith [period_gap hL hper, Real.pi_gt_three])
+      · apply bound (L - conj L) (by simpa [two_mul] using norm_sub_le L (conj L))
+          Cu hCu du (le_max_right _ _) (show C ≤ Cu / 4 from (min_le_right _ _).trans
+            (div_le_div_of_nonneg_right (min_le_right Cp Cu) (by norm_num : (0 : ℝ) ≤ 4)))
+        rw [hminus]
+        exact hu m n ht
+    · apply bound (L + conj L) (by simpa [two_mul] using norm_add_le L (conj L))
+        Cp hCp dp (le_max_left _ _) (show C ≤ Cp / 4 from (min_le_right _ _).trans
+          (div_le_div_of_nonneg_right (min_le_left Cp Cu) (by norm_num : (0 : ℝ) ≤ 4)))
+      rw [hplus]
+      exact hp m n hr
+  · exact htr.trans (le_of_not_gt hsmall)
+
+/-- Among the roots of unity of bounded order, the nonidentity roots have positive distance from one. -/
+private theorem fixed_root_gap (N : ℕ) (hN : 0 < N) :
+    ∃ c > (0 : ℝ), ∀ z : ℂ, z ^ N = 1 → z ≠ 1 → c ≤ ‖1 - z‖ := by
+  classical
+  let S := Polynomial.nthRootsFinset N (1 : ℂ)
+  have hne : S.Nonempty := ⟨1, (Polynomial.mem_nthRootsFinset hN 1).mpr (one_pow _)⟩
+  let f (z : ℂ) := if z = 1 then (1 : ℝ) else ‖1 - z‖
+  have hf (z : ℂ) : 0 < f z := by
+    by_cases hz : z = 1
+    · simp [f, hz]
+    · simpa [f, hz] using (norm_pos_iff.mpr (sub_ne_zero.mpr (Ne.symm hz)) : 0 < ‖1 - z‖)
+  obtain ⟨w, _, hw⟩ := S.exists_min_image f hne
+  exact ⟨f w, hf w, fun z hz h ↦ by
+    simpa [f, h] using hw z ((Polynomial.mem_nthRootsFinset hN 1).mpr hz)⟩
+
+/-- Two finite-order generators take values in a single finite group of roots of unity. -/
+private theorem torsion_powerSeparation {a b : ℂ} (ha : IsOfFinOrder a) (hb : IsOfFinOrder b) :
+    PowerSeparation a b := by
+  classical
+  let N := orderOf a * orderOf b
+  have hN : 0 < N := Nat.mul_pos ha.orderOf_pos hb.orderOf_pos
+  have haN : a ^ N = 1 := by simp [N, pow_mul, pow_orderOf_eq_one]
+  have hbN : b ^ N = 1 := by rw [show N = orderOf b * orderOf a from Nat.mul_comm _ _,
+      pow_mul, pow_orderOf_eq_one, one_pow]
+  have hpow (z : ℂ) (hz : z ^ N = 1) (m : ℤ) : (z ^ m) ^ N = 1 := by
+    calc
+      (z ^ m) ^ N = (z ^ (N : ℤ)) ^ m := by
+        rw [← zpow_natCast, ← zpow_mul, ← zpow_mul, mul_comm]
+      _ = 1 := by simp [hz]
+  obtain ⟨c, hc, hgap⟩ := fixed_root_gap N hN
+  refine ⟨c, hc, 1, by decide, ?_⟩
+  intro m n h
+  have hz : (a ^ m / b ^ n) ^ N = 1 := by rw [div_pow, hpow a haN, hpow b hbN, div_one]
+  have hh : 1 ≤ 1 + |(m : ℝ)| + |(n : ℝ)| := by
+    linarith [abs_nonneg (m : ℝ), abs_nonneg (n : ℝ)]
+  rw [norm_sub_rev]
+  exact (div_le_self hc.le (by simpa using hh)).trans (hgap _ hz h)
+
+/-- The nonidentity elements in a positive real cyclic group with generator greater than one stay
+away from one. -/
+private theorem cyclic_positive_powerSeparation {r : ℝ} (hr : 1 < r) (u v : ℤ) :
+    PowerSeparation ((r : ℂ) ^ u) ((r : ℂ) ^ v) := by
+  have hr0 : 0 < r := zero_lt_one.trans hr
+  have hri : r⁻¹ < 1 := inv_lt_one_of_one_lt₀ hr
+  let C := min (r - 1) (1 - r⁻¹)
+  have hc : 0 < C := lt_min (sub_pos.mpr hr) (sub_pos.mpr hri)
+  refine ⟨C, hc, 1, by decide, ?_⟩
+  intro m n h
+  let j := u * m - v * n
+  have he : ((r : ℂ) ^ u) ^ m / ((r : ℂ) ^ v) ^ n = ((r ^ j : ℝ) : ℂ) := by
+    rw [Complex.ofReal_zpow, zpow_sub₀ (by exact_mod_cast hr0.ne'), zpow_mul, zpow_mul]
+  rw [he] at h ⊢
+  have hj : j ≠ 0 := by intro h0; simp [h0] at h
+  have hh : 1 ≤ 1 + |(m : ℝ)| + |(n : ℝ)| := by
+    linarith [abs_nonneg (m : ℝ), abs_nonneg (n : ℝ)]
+  apply (div_le_self hc.le (by simpa using hh)).trans
+  rw [← Complex.ofReal_one, ← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs]
+  by_cases hj' : 0 < j
+  · have hj1 : r ≤ r ^ j := by simpa using zpow_le_zpow_right₀ hr.le (show (1 : ℤ) ≤ j by omega)
+    exact (min_le_left _ _).trans ((sub_le_sub_right hj1 1).trans (le_abs_self _))
+  · have hj1 : r ^ j ≤ r⁻¹ := by simpa using zpow_le_zpow_right₀ hr.le (show j ≤ (-1 : ℤ) by omega)
+    exact (min_le_right _ _).trans (by linarith [neg_le_abs (r ^ j - 1)])
+
+private theorem common_positive_powerSeparation {r : ℝ} (hr : 0 < r) (u v : ℤ) :
+    PowerSeparation ((r : ℂ) ^ u) ((r : ℂ) ^ v) := by
+  rcases lt_trichotomy 1 r with h | he | h
+  · exact cyclic_positive_powerSeparation h u v
+  · subst r
+    refine ⟨1, by norm_num, 1, by decide, ?_⟩
+    simp
+  · have h' : 1 < r⁻¹ := one_lt_inv_iff₀.mpr ⟨hr, h⟩
+    simpa using cyclic_positive_powerSeparation h' (-u) (-v)
+
+/-- A nontrivial relation between positive real generators places both in a common real cyclic group. -/
+private theorem dependent_positive_powerSeparation {p q : ℝ} (hp : 0 < p) (hq : 0 < q)
+    (u v : ℤ) (hn : ¬ (u = 0 ∧ v = 0)) (he : p ^ u = q ^ v) :
+    PowerSeparation (p : ℂ) (q : ℂ) := by
+  have he' := congrArg Real.log he
+  simp only [Real.log_zpow] at he'
+  by_cases hu : u = 0
+  · subst u
+    have hv : v ≠ 0 := fun h ↦ hn ⟨rfl, h⟩
+    have hv' : (v : ℝ) ≠ 0 := by exact_mod_cast hv
+    have hq1 : q = 1 := by
+      have hg : Real.log q = 0 := by simpa [hv'] using he'.symm
+      simpa [hg] using (Real.exp_log hq).symm
+    subst q
+    simpa using common_positive_powerSeparation hp (1 : ℤ) 0
+  · have hu' : (u : ℝ) ≠ 0 := by exact_mod_cast hu
+    let t := Real.log q / (u : ℝ)
+    have hp' : Real.exp t ^ v = p := by
+      apply Real.log_injOn_pos (zpow_pos (Real.exp_pos _) _) hp
+      rw [Real.log_zpow, Real.log_exp]
+      dsimp [t]
+      field_simp
+      linarith
+    have hq' : Real.exp t ^ u = q := by
+      apply Real.log_injOn_pos (zpow_pos (Real.exp_pos _) _) hq
+      rw [Real.log_zpow, Real.log_exp]
+      dsimp [t]
+      field_simp
+    have hh := common_positive_powerSeparation (Real.exp_pos t) v u
+    rwa [← Complex.ofReal_zpow, ← Complex.ofReal_zpow, hp', hq'] at hh
+
+private theorem normalized_algebraic {a : ℂ} (ha : IsAlgebraic ℚ a) :
+    IsAlgebraic ℚ (a * conj a) ∧ IsAlgebraic ℚ (a / conj a) := by
+  let e := Complex.conjAe.restrictScalars ℚ
+  have hc : IsAlgebraic ℚ (conj a) := (isAlgebraic_algHom_iff e.toAlgHom e.injective).mpr ha
+  exact ⟨ha.mul hc, mem_algebraicClosure_iff.mp ((algebraicClosure ℚ ℂ).div_mem
+    (mem_algebraicClosure_iff.mpr ha) (mem_algebraicClosure_iff.mpr hc))⟩
+
+private def IndependentPowers (a b : ℂ) : Prop :=
+  ∀ m n : ℤ, a ^ m = b ^ n → m = 0 ∧ n = 0
+
+private theorem pow_natAbs_eq_one {z : ℂ} {k : ℤ} (h : z ^ k = 1) : z ^ k.natAbs = 1 := by
+  cases k with
+  | ofNat n => simpa using h
+  | negSucc n => simpa [zpow_negSucc] using h
+
+private theorem infinite_order_zpow {z : ℂ} (hz : ¬ IsOfFinOrder z) {m : ℤ}
+    (hm : z ^ m = 1) : m = 0 := by
+  by_contra hm0
+  exact hz (isOfFinOrder_iff_pow_eq_one.mpr ⟨m.natAbs, Int.natAbs_pos.mpr hm0,
+    pow_natAbs_eq_one hm⟩)
+
+/-- An infinite-order phase is multiplicatively independent of at least one member of an
+independent pair. -/
+private theorem independent_partner {z P Q : ℂ} (hz : ¬ IsOfFinOrder z)
+    (hind : IndependentPowers P Q) : IndependentPowers z P ∨ IndependentPowers z Q := by
+  by_contra! h
+  obtain ⟨hP, hQ⟩ := h
+  simp only [IndependentPowers, not_forall] at hP hQ
+  obtain ⟨r, s, he⟩ := hP
+  obtain ⟨t, u, hf⟩ := hQ
+  push Not at he hf
+  obtain ⟨he, hn⟩ := he
+  obtain ⟨hf, hm⟩ := hf
+  have hs : s ≠ 0 := by
+    rintro rfl
+    exact hn (infinite_order_zpow hz (by simpa using he)) rfl
+  have ht : t ≠ 0 := by
+    rintro rfl
+    have hu := (hind 0 u (by simpa using hf)).2
+    exact hm rfl hu
+  have hl : P ^ (s * t) = Q ^ (u * r) := by
+    rw [zpow_mul, zpow_mul, ← he, ← hf, ← zpow_mul, ← zpow_mul, mul_comm]
+  exact (mul_ne_zero hs ht) (hind _ _ hl).1
+
+/-- The two independent algebraic phases already exhibited over seventeen provide a partner for a
+single phase. -/
+private theorem single_phase_of_independent_bounds
+    (hI : ∀ a b : ℂ, IsAlgebraic ℚ a → IsAlgebraic ℚ b → ‖a‖ = 1 → ‖b‖ = 1 →
+      IndependentPowers a b → PowerSeparation a b)
+    {z : ℂ} (ha : IsAlgebraic ℚ z) (hz : ‖z‖ = 1) : PowerSeparation z 1 := by
+  by_cases ht : IsOfFinOrder z
+  · exact torsion_powerSeparation ht (isOfFinOrder_iff_pow_eq_one.mpr ⟨1, by decide, one_pow _⟩)
+  · have hind : IndependentPowers quarticPhasePlus quarticPhaseMinus := by
+      intro m n h
+      obtain ⟨h1, h2⟩ := quarticPhases_independent m (-n) (by
+        rw [zpow_neg, ← div_eq_mul_inv, h, div_self]
+        apply zpow_ne_zero
+        exact norm_ne_zero_iff.mp (by rw [norm_quarticPhaseMinus]; exact one_ne_zero))
+      exact ⟨h1, neg_eq_zero.mp h2⟩
+    have take (w : ℂ) (hw : PowerSeparation z w) : PowerSeparation z 1 := by
+      obtain ⟨C, hC, d, hd, h⟩ := hw
+      refine ⟨C, hC, d, hd, ?_⟩
+      intro m n hn
+      simp only [one_zpow, div_one] at hn ⊢
+      have h' := h m 0 (by simpa using hn)
+      simp only [Int.cast_zero, abs_zero, add_zero, zpow_zero, div_one] at h'
+      exact (div_le_div_of_nonneg_left hC.le (by positivity)
+        (pow_le_pow_left₀ (by positivity) (le_add_of_nonneg_right (abs_nonneg _)) _)).trans h'
+    rcases independent_partner ht hind with h | h
+    · exact take _ (hI _ _ ha algebraic_quarticPhasePlus hz norm_quarticPhasePlus h)
+    · exact take _ (hI _ _ ha algebraic_quarticPhaseMinus hz norm_quarticPhaseMinus h)
+
+/-- After a fixed power, every mixed product in a dependent pair is a power of one phase. The
+kernel has a uniform gap. -/
+private theorem relation_powerSeparation {a b z : ℂ} (ha : ‖a‖ = 1) (hb : ‖b‖ = 1)
+    (D r s : ℤ) (hD : D ≠ 0) (hrel : ∀ m n : ℤ, (a ^ m / b ^ n) ^ D = z ^ (r * m - s * n))
+    (hS : PowerSeparation z 1) : PowerSeparation a b := by
+  obtain ⟨U, hU, d, hd, h⟩ := hS
+  obtain ⟨q, hq, hroots⟩ := fixed_root_gap D.natAbs (Int.natAbs_pos.mpr hD)
+  let K := 1 + |(r : ℝ)| + |(s : ℝ)|
+  let B := |(D : ℝ)| * K ^ d
+  have hK : 0 < K := by dsimp [K]; positivity
+  have hD' : 0 < |(D : ℝ)| := abs_pos.mpr (by exact_mod_cast hD)
+  have hB : 0 < B := mul_pos hD' (pow_pos hK d)
+  refine ⟨min q (U / B), lt_min hq (div_pos hU hB), d, hd, ?_⟩
+  intro m n hne
+  let w := a ^ m / b ^ n
+  let H := 1 + |(m : ℝ)| + |(n : ℝ)|
+  have hH : 1 ≤ H := by dsimp [H]; linarith [abs_nonneg (m : ℝ), abs_nonneg (n : ℝ)]
+  have hw : ‖w‖ = 1 := by simp [w, norm_zpow, ha, hb]
+  rw [norm_sub_rev]
+  change min q (U / B) / H ^ d ≤ ‖1 - w‖
+  by_cases he : w ^ D = 1
+  · exact (div_le_self (le_min hq.le (div_nonneg hU.le hB.le)) (one_le_pow₀ hH)).trans
+      ((min_le_left _ _).trans (hroots w (pow_natAbs_eq_one he) hne))
+  · have hne' : z ^ (r * m - s * n) ≠ 1 := fun h0 ↦ he ((hrel m n).trans h0)
+    have hz' := h (r * m - s * n) 0 (by simpa using hne')
+    simp only [Int.cast_zero, abs_zero, add_zero, one_zpow, div_one, Int.cast_sub, Int.cast_mul] at hz'
+    rw [norm_sub_rev, ← hrel] at hz'
+    have hcoef : 1 + |(r : ℝ) * m - s * n| ≤ K * H := by
+      have hu := abs_sub ((r : ℝ) * m) ((s : ℝ) * n)
+      simp only [abs_mul] at hu
+      dsimp [K, H]
+      nlinarith [mul_nonneg (abs_nonneg (r : ℝ)) (abs_nonneg (n : ℝ)),
+        mul_nonneg (abs_nonneg (s : ℝ)) (abs_nonneg (m : ℝ)), abs_nonneg (m : ℝ),
+        abs_nonneg (n : ℝ), abs_nonneg (r : ℝ), abs_nonneg (s : ℝ)]
+    have hcut : U / (K * H) ^ d ≤ U / (1 + |(r : ℝ) * m - s * n|) ^ d :=
+      div_le_div_of_nonneg_left hU.le (by positivity) (pow_le_pow_left₀ (by positivity) hcoef _)
+    have hpow := norm_one_sub_zpow_le hw D
+    have hc : U / (K * H) ^ d ≤ |(D : ℝ)| * ‖1 - w‖ := hcut.trans (hz'.trans hpow)
+    calc
+      min q (U / B) / H ^ d ≤ (U / B) / H ^ d := by gcongr; exact min_le_right _ _
+      _ = (U / (K * H) ^ d) / |(D : ℝ)| := by dsimp [B]; rw [mul_pow]; ring
+      _ ≤ ‖1 - w‖ := (div_le_iff₀ hD').mpr (by simpa [mul_comm] using hc)
+
+/-- It suffices to bound pairs of multiplicatively independent phases on the unit circle. -/
+private theorem circle_powerSeparation_of_independent
+    (hI : ∀ a b : ℂ, IsAlgebraic ℚ a → IsAlgebraic ℚ b → ‖a‖ = 1 → ‖b‖ = 1 →
+      IndependentPowers a b → PowerSeparation a b)
+    (a b : ℂ) (haA : IsAlgebraic ℚ a) (hbA : IsAlgebraic ℚ b) (ha : ‖a‖ = 1) (hb : ‖b‖ = 1) :
+    PowerSeparation a b := by
+  by_cases hind : IndependentPowers a b
+  · exact hI a b haA hbA ha hb hind
+  · simp only [IndependentPowers, not_forall] at hind
+    obtain ⟨r, s, h⟩ := hind
+    push Not at h
+    obtain ⟨he, hn⟩ := h
+    have ha₀ : a ≠ 0 := norm_ne_zero_iff.mp (ha ▸ one_ne_zero)
+    have hb₀ : b ≠ 0 := norm_ne_zero_iff.mp (hb ▸ one_ne_zero)
+    by_cases hr : r = 0
+    · have hs : s ≠ 0 := hn hr
+      apply relation_powerSeparation ha hb s s r hs _ (single_phase_of_independent_bounds hI haA ha)
+      intro m n
+      rw [div_zpow, ← zpow_mul, mul_comm m s, ← zpow_mul, mul_comm n s, zpow_mul b s n,
+        ← he, ← zpow_mul, zpow_sub₀ ha₀]
+    · apply relation_powerSeparation ha hb r s r hr _ (single_phase_of_independent_bounds hI hbA hb)
+      intro m n
+      rw [div_zpow, ← zpow_mul, mul_comm m r, zpow_mul a r m, he, ← zpow_mul,
+        ← zpow_mul, mul_comm n r, zpow_sub₀ hb₀]
+
+/-- Only multiplicatively independent positive real pairs and multiplicatively independent unit
+phases require an arithmetic estimate. -/
+private theorem fixed_three_of_powerSeparation
+    (hR : ∀ (p q : ℝ), 0 < p → 0 < q → IsAlgebraic ℚ (p : ℂ) → IsAlgebraic ℚ (q : ℂ) →
+      (∀ u v : ℤ, p ^ u = q ^ v → u = 0 ∧ v = 0) → PowerSeparation (p : ℂ) (q : ℂ))
+    (hU : ∀ (u v : ℂ), IsAlgebraic ℚ u → IsAlgebraic ℚ v → ‖u‖ = 1 → ‖v‖ = 1 →
+      IndependentPowers u v → PowerSeparation u v)
+    (a b : ℂ) (ha : IsAlgebraic ℚ a) (hb : IsAlgebraic ℚ b) (ha₀ : a ≠ 0) (hb₀ : b ≠ 0) :
+    ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n k : ℤ,
+      (m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b -
+          (2 * (k : ℂ)) * Complex.log (-1) ≠ 0 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)| + |(k : ℝ)|) ^ d ≤
+        ‖(m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b -
+          (2 * (k : ℂ)) * Complex.log (-1)‖ := by
+  obtain ⟨haR, haU⟩ := normalized_algebraic ha
+  obtain ⟨hbR, hbU⟩ := normalized_algebraic hb
+  apply lower_bound_of_projections ha₀ hb₀
+  · simp only [Complex.mul_conj] at haR hbR ⊢
+    have hp := Complex.normSq_pos.mpr ha₀
+    have hq := Complex.normSq_pos.mpr hb₀
+    by_cases hind : ∀ m n : ℤ, Complex.normSq a ^ m = Complex.normSq b ^ n → m = 0 ∧ n = 0
+    · exact hR _ _ hp hq haR hbR hind
+    · push Not at hind
+      obtain ⟨m, n, he, hn⟩ := hind
+      exact dependent_positive_powerSeparation hp hq m n (by tauto) he
+  · exact circle_powerSeparation_of_independent hU _ _ haU hbU (by simp [ha₀]) (by simp [hb₀])
+
+/-- Positive power quotients stay polynomially far from one precisely when
+their real logarithms stay polynomially far from zero. -/
+private theorem positive_powerSeparation_iff_logForms {p q : ℝ} (hp : 0 < p) (hq : 0 < q) :
+    (∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ, p ^ m / q ^ n ≠ 1 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤ |p ^ m / q ^ n - 1|) ↔
+    (∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ,
+      (m : ℝ) * Real.log p - (n : ℝ) * Real.log q ≠ 0 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤ |(m : ℝ) * Real.log p - (n : ℝ) * Real.log q|) := by
+  have hlog (m n : ℤ) : Real.log (p ^ m / q ^ n) = (m : ℝ) * Real.log p - (n : ℝ) * Real.log q := by
+    rw [Real.log_div (zpow_ne_zero _ hp.ne') (zpow_ne_zero _ hq.ne'), Real.log_zpow, Real.log_zpow]
+  have hexp (m n : ℤ) : Real.exp ((m : ℝ) * Real.log p - (n : ℝ) * Real.log q) = p ^ m / q ^ n := by
+    rw [← hlog, Real.exp_log (div_pos (zpow_pos hp _) (zpow_pos hq _))]
+  have hH (m n : ℤ) (d : ℕ) : 1 ≤ (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d :=
+    one_le_pow₀ (by linarith [abs_nonneg (m : ℝ), abs_nonneg (n : ℝ)])
+  constructor
+  · rintro ⟨C, hC, d, hd, h⟩
+    refine ⟨min 1 (C / 2), lt_min zero_lt_one (by positivity), d, hd, fun m n hn ↦ ?_⟩
+    have hne : p ^ m / q ^ n ≠ 1 := fun he ↦ hn (by rw [← hlog, he, Real.log_one])
+    by_cases hs : |(m : ℝ) * Real.log p - (n : ℝ) * Real.log q| ≤ 1
+    · have hu := Real.abs_exp_sub_one_le hs
+      rw [hexp] at hu
+      have h1 := (h m n hne).trans hu
+      calc
+        _ ≤ (C / 2) / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d := by gcongr; exact min_le_right _ _
+        _ = (C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d) / 2 := by ring
+        _ ≤ _ := by linarith
+    · exact ((div_le_self (le_min zero_le_one (by positivity)) (hH _ _ _)).trans
+        (min_le_left _ _)).trans (le_of_not_ge hs)
+  · rintro ⟨C, hC, d, hd, h⟩
+    refine ⟨min (1 / 2) (C / 2), lt_min (by norm_num) (by positivity), d, hd, fun m n hn ↦ ?_⟩
+    let w := p ^ m / q ^ n
+    have hw : 0 < w := div_pos (zpow_pos hp _) (zpow_pos hq _)
+    have hne : (m : ℝ) * Real.log p - (n : ℝ) * Real.log q ≠ 0 :=
+      fun he ↦ hn (by rw [← hexp, he, Real.exp_zero])
+    by_cases hs : |w - 1| ≤ 1 / 2
+    · have hc : ‖((w - 1 : ℝ) : ℂ)‖ ≤ 1 / 2 := by simpa only [Complex.norm_real, Real.norm_eq_abs] using hs
+      have hu := Complex.norm_log_one_add_half_le_self hc
+      rw [show 1 + ((w - 1 : ℝ) : ℂ) = (w : ℂ) by push_cast; ring,
+        ← Complex.ofReal_log hw.le, Complex.norm_real, Real.norm_eq_abs,
+        Complex.norm_real, Real.norm_eq_abs] at hu
+      have h1 := h m n hne
+      rw [← hlog] at h1
+      change _ ≤ |Real.log w| at h1
+      calc
+        _ ≤ (C / 2) / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d := by gcongr; exact min_le_right _ _
+        _ = (C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d) / 2 := by ring
+        _ ≤ |w - 1| := by linarith [abs_nonneg (w - 1)]
+    · exact ((div_le_self (le_min (by norm_num) (by positivity)) (hH _ _ _)).trans
+        (min_le_left _ _)).trans (le_of_not_ge hs)
+
+/-- A non-Liouville real slope is equivalent to polynomial separation of
+the nonzero integer linear forms in that slope. -/
+private theorem not_liouville_iff_integralSlope (x : ℝ) :
+    ¬ Liouville x ↔ ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ, (m : ℝ) * x - n ≠ 0 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤ |(m : ℝ) * x - n| := by
+  constructor
+  · intro h
+    simp only [Liouville, not_forall, not_exists, not_and, not_lt] at h
+    obtain ⟨d, hd⟩ := h
+    refine ⟨1 / 2 ^ d, by positivity, d + 1, by omega, ?_⟩
+    intro m n
+    wlog hm : 0 ≤ m generalizing m n
+    · intro hne
+      have he : ((-m : ℤ) : ℝ) * x - ((-n : ℤ) : ℝ) = -((m : ℝ) * x - n) := by push_cast; ring
+      have h' := this (-m) (-n) (by omega) (he ▸ neg_ne_zero.mpr hne)
+      rw [he, abs_neg] at h'
+      simpa only [Int.cast_neg, abs_neg] using h'
+    intro hne
+    let H : ℝ := 1 + |(m : ℝ)| + |(n : ℝ)|
+    have hH : 1 ≤ H := by dsimp [H]; linarith [abs_nonneg (m : ℝ), abs_nonneg (n : ℝ)]
+    rcases eq_or_lt_of_le hm with rfl | hm'
+    · have hn : n ≠ 0 := fun hn ↦ hne (by simp [hn])
+      have hn1 : (1 : ℝ) ≤ |(n : ℝ)| := by exact_mod_cast (Int.add_one_le_iff.mpr (abs_pos.mpr hn))
+      simp only [Int.cast_zero, zero_mul, zero_sub, abs_neg]
+      exact ((div_le_self (by positivity) (one_le_pow₀ (by simp))).trans
+        ((div_le_one₀ (by positivity)).mpr (one_le_pow₀ (by norm_num)))).trans hn1
+    · have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast (show (1 : ℤ) ≤ m by omega)
+      have hmR : (0 : ℝ) < m := by linarith
+      have hid : x - ((2 * n : ℤ) : ℝ) / ((2 * m : ℤ) : ℝ) =
+          ((m : ℝ) * x - n) / m := by push_cast; field_simp
+      have hneq : x ≠ ((2 * n : ℤ) : ℝ) / ((2 * m : ℤ) : ℝ) := by
+        rw [← sub_ne_zero, hid]; exact div_ne_zero hne hmR.ne'
+      have hb := hd (2 * n) (2 * m) (by omega) hneq
+      rw [hid, abs_div, abs_of_pos hmR] at hb
+      push_cast at hb
+      have hb' := (div_le_self (abs_nonneg _) hm1).trans' hb
+      have hmH : (m : ℝ) ≤ H := by dsimp [H]; linarith [le_abs_self (m : ℝ), abs_nonneg (n : ℝ)]
+      change 1 / 2 ^ d / H ^ (d + 1) ≤ _
+      calc
+        _ ≤ 1 / 2 ^ d / H ^ d := by gcongr; omega
+        _ = 1 / (2 * H) ^ d := by rw [mul_pow]; ring
+        _ ≤ 1 / (2 * (m : ℝ)) ^ d := by gcongr
+        _ ≤ _ := hb'
+  · rintro ⟨C, hC, d, hd, hsep⟩ hL
+    let K : ℝ := |x| + 3
+    have hK : 0 < K := by dsimp [K]; positivity
+    obtain ⟨t, ht⟩ := pow_unbounded_of_one_lt (K ^ d / C) (by norm_num : (1 : ℝ) < 2)
+    obtain ⟨a, b, hb, hneq, happ⟩ := hL (d + t + 1)
+    have hb1 : 1 ≤ (b : ℝ) := by exact_mod_cast (show (1 : ℤ) ≤ b by omega)
+    have hb2 : 2 ≤ (b : ℝ) := by exact_mod_cast (show (2 : ℤ) ≤ b by omega)
+    have hb₀ : 0 < (b : ℝ) := by linarith
+    have happ1 : |x - (a : ℝ) / b| < 1 := happ.trans_le
+      ((div_le_one₀ (by positivity)).mpr (one_le_pow₀ hb1))
+    have hsize : |(a : ℝ)| ≤ (|x| + 1) * b := by
+      have hu := abs_sub x (x - (a : ℝ) / b)
+      rw [sub_sub_cancel, abs_div, abs_of_pos hb₀] at hu
+      exact (div_le_iff₀ hb₀).mp (by linarith)
+    have hH : 1 + |(b : ℝ)| + |(a : ℝ)| ≤ K * b := by
+      rw [abs_of_pos hb₀]; dsimp [K]; nlinarith
+    have he : (b : ℝ) * x - (a : ℝ) = b * (x - a / b) := by field_simp
+    have hne : (b : ℝ) * x - a ≠ 0 := he ▸ mul_ne_zero hb₀.ne' (sub_ne_zero.mpr hneq)
+    have hl := hsep b a hne
+    rw [he, abs_mul, abs_of_pos hb₀] at hl
+    rw [abs_of_pos hb₀] at hH
+    have hlow : C / (K * b) ^ d ≤ (b : ℝ) * |x - a / b| :=
+      (div_le_div_of_nonneg_left hC.le (by positivity) (pow_le_pow_left₀ (by positivity) hH d)).trans hl
+    have hh := hlow.trans_lt (mul_lt_mul_of_pos_left happ hb₀)
+    have hu : (b : ℝ) * (1 / (b : ℝ) ^ (d + t + 1)) = 1 / (b ^ d * b ^ t) := by
+      rw [pow_succ, pow_add]; field_simp
+    rw [hu, mul_pow] at hh
+    have hh' := (div_lt_div_iff₀ (by positivity) (by positivity)).mp hh
+    have hbad : C * (b : ℝ) ^ t < K ^ d := by
+      apply lt_of_mul_lt_mul_right (a := (b : ℝ) ^ d)
+      · nlinarith
+      · positivity
+    have ht' := (div_lt_iff₀ hC).mp ht
+    have hbpow := pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤ 2) hb2 t
+    nlinarith [mul_le_mul_of_nonneg_left hbpow hC.le]
+
+/-- For positive bases with second base different from one, the power-quotient
+estimate is equivalent to finite irrationality measure of the ratio of their
+real logarithms. The equivalence does not require algebraicity. -/
+theorem positive_powerSeparation_iff_not_liouville (p q : ℝ) (hp : 0 < p) (hq : 0 < q) (hq' : q ≠ 1) :
+    (∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ, p ^ m / q ^ n ≠ 1 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤ |p ^ m / q ^ n - 1|) ↔
+      ¬ Liouville (Real.log p / Real.log q) := by
+  rw [positive_powerSeparation_iff_logForms hp hq, not_liouville_iff_integralSlope]
+  have hQ := Real.log_ne_zero_of_pos_of_ne_one hq hq'
+  have he (m n : ℤ) : (m : ℝ) * Real.log p - n * Real.log q =
+      ((m : ℝ) * (Real.log p / Real.log q) - n) * Real.log q := by field_simp
+  constructor
+  · rintro ⟨C, hC, d, hd, h⟩
+    refine ⟨C / |Real.log q|, div_pos hC (abs_pos.mpr hQ), d, hd, fun m n hn ↦ ?_⟩
+    have hh := h m n ((he m n) ▸ mul_ne_zero hn hQ)
+    rw [he, abs_mul] at hh
+    rw [div_right_comm]
+    exact (div_le_iff₀ (abs_pos.mpr hQ)).mpr hh
+  · rintro ⟨C, hC, d, hd, h⟩
+    refine ⟨C * |Real.log q|, mul_pos hC (abs_pos.mpr hQ), d, hd, fun m n hn ↦ ?_⟩
+    rw [he] at hn ⊢
+    rw [abs_mul, mul_div_right_comm]
+    exact mul_le_mul_of_nonneg_right (h m n (left_ne_zero_of_mul hn)) (abs_nonneg _)
+
+/-- The project's exponential-lattice estimate for integers gives finite
+irrationality measure for their logarithm ratio, including the dependent
+case. Its sole arithmetic input is the integer two-logarithm theorem. -/
+private theorem natural_logRatio_not_liouville (p q : ℕ) (hp : 1 < p) (hq : 1 < q) :
+    ¬ Liouville (Real.log p / Real.log q) := by
+  apply (not_liouville_iff_integralSlope _).mpr
+  obtain ⟨d, B, hB, hb⟩ := RiemannMasullo.polynomial_bound_inv_one_sub_of_exp_eq_one q p 1 hq hp (by decide)
+  let x := Real.log (p : ℝ) / Real.log (q : ℝ)
+  let A := 2 * Real.pi / Real.log (q : ℝ)
+  have hQ : 0 < Real.log (q : ℝ) := Real.log_pos (by exact_mod_cast hq)
+  have hlogQ : Complex.log (q : ℂ) ≠ 0 := by
+    rw [show (q : ℂ) = ((q : ℝ) : ℂ) by norm_cast, ← Complex.ofReal_log (by positivity : 0 ≤ (q : ℝ))]
+    exact Complex.ofReal_ne_zero.mpr hQ.ne'
+  have hA : 0 < A := div_pos (by positivity) hQ
+  let K := 1 + A
+  have hK : 0 < K := by dsimp [K]; positivity
+  let D := 1 + B * K ^ d * (2 * Real.pi)
+  have hD : 1 ≤ D := by dsimp [D]; exact le_add_of_nonneg_right (by positivity)
+  have hD₀ : 0 < D := zero_lt_one.trans_le hD
+  refine ⟨1 / D, by positivity, d + 1, by omega, ?_⟩
+  intro m n hn
+  let t : ℝ := (m : ℝ) * x - n
+  let s : ℂ := Complex.I * ((-A * m : ℝ) : ℂ)
+  let z := Complex.exp (Complex.I * ((2 * Real.pi * t : ℝ) : ℂ))
+  let H := 1 + |(m : ℝ)| + |(n : ℝ)|
+  have hH : 1 ≤ H := by dsimp [H]; linarith [abs_nonneg (m : ℝ), abs_nonneg (n : ℝ)]
+  have hPeriod (j : ℤ) : Complex.exp ((j : ℂ) * (2 * Real.pi * Complex.I)) = 1 := by
+    rw [Complex.exp_int_mul, Complex.exp_two_pi_mul_I, one_zpow]
+  have hqres : Complex.exp ((1 : ℕ) * (-(Real.log (q : ℝ) : ℂ) * s)) = 1 := by
+    rw [show ((1 : ℕ) : ℂ) * (-(Real.log (q : ℝ) : ℂ) * s) = (m : ℂ) * (2 * Real.pi * Complex.I) by
+      dsimp [s,A]; push_cast; field_simp [hlogQ]]
+    exact hPeriod m
+  have hpres : z ^ (1 : ℕ) = Complex.exp ((1 : ℕ) * (-(Real.log (p : ℝ) : ℂ) * s)) := by
+    rw [pow_one]
+    have he : Complex.I * ((2 * Real.pi * t : ℝ) : ℂ) =
+        ((1 : ℕ) : ℂ) * (-(Real.log (p : ℝ) : ℂ) * s) - (n : ℂ) * (2 * Real.pi * Complex.I) := by
+      dsimp [t,x,s,A]; push_cast; field_simp
+    change Complex.exp _ = _
+    rw [he, Complex.exp_sub, hPeriod, div_one]
+  have hs : 1 + ‖s‖ ≤ K * H := by
+    have hM : |(m : ℝ)| ≤ H := by dsimp [H]; linarith [abs_nonneg (n : ℝ)]
+    dsimp [s]; rw [norm_mul, Complex.norm_I, one_mul, Complex.norm_real, Real.norm_eq_abs,
+      abs_mul, abs_neg, abs_of_pos hA]
+    dsimp [K]; nlinarith [mul_le_mul_of_nonneg_left hM hA.le]
+  have hsmall : 1 / D / H ^ (d + 1) ≤ 1 := (div_le_self (by positivity) (one_le_pow₀ hH)).trans
+    ((div_le_one₀ hD₀).mpr hD)
+  change 1 / D / H ^ (d + 1) ≤ |t|
+  by_cases hz : z = 1
+  · obtain ⟨k,hk⟩ := Complex.exp_eq_one_iff.mp hz
+    have hik := congrArg Complex.im hk
+    simp [Complex.mul_im] at hik
+    have ht : t = (k : ℝ) := by nlinarith [Real.pi_pos]
+    have hk₀ : k ≠ 0 := fun he ↦ hn (by change t = 0; rw [ht, he]; simp)
+    have hk₁ : (1 : ℝ) ≤ |(k : ℝ)| := by exact_mod_cast (Int.add_one_le_iff.mpr (abs_pos.mpr hk₀))
+    exact hsmall.trans (ht ▸ hk₁)
+  · have hi := hb s z hqres hpres
+    have hz₀ : 0 < ‖1 - z‖ := norm_pos_iff.mpr (sub_ne_zero.mpr (Ne.symm hz))
+    rw [norm_inv, inv_le_iff_one_le_mul₀ hz₀] at hi
+    have hch : ‖1 - z‖ ≤ (2 * Real.pi) * |t| := by
+      rw [norm_sub_rev]
+      simpa only [z, Real.norm_eq_abs, abs_mul, abs_of_pos (show (0 : ℝ) < 2 by norm_num),
+        abs_of_pos Real.pi_pos] using (Real.norm_exp_I_mul_ofReal_sub_one_le (x := 2 * Real.pi * t))
+    have hstep : 1 ≤ B * (K * H) ^ d * ((2 * Real.pi) * |t|) := by
+      apply hi.trans
+      calc
+        _ = B * (1 + ‖s‖) ^ d * ‖1 - z‖ := by ring
+        _ ≤ _ := by gcongr
+    rw [mul_pow] at hstep
+    have hlarge : 1 ≤ D * H ^ (d + 1) * |t| := by
+      have htop : B * K ^ d * (2 * Real.pi) ≤ D := by dsimp [D]; linarith
+      calc
+        _ ≤ B * (K ^ d * H ^ d) * (2 * Real.pi * |t|) := hstep
+        _ = (B * K ^ d * (2 * Real.pi)) * H ^ d * |t| := by ring
+        _ ≤ _ := by gcongr; omega
+    apply (div_le_iff₀ (by positivity : 0 < H ^ (d + 1))).mpr
+    apply (div_le_iff₀ hD₀).mpr
+    linarith [show |t| * H ^ (d + 1) * D = D * H ^ (d + 1) * |t| by ring]
+
+/-- The integer two-logarithm input suffices for all positive bases having
+nonzero integral powers that are integers greater than one. Negative powers
+allow reciprocals of positive real radicals as well. -/
+theorem positive_powerSeparation_of_natural_powers {p q : ℝ} (hp : 0 < p) (hq : 0 < q)
+    (P Q : ℕ) (hP : 1 < P) (hQ : 1 < Q) (r s : ℤ) (hr : r ≠ 0) (hs : s ≠ 0)
+    (hpr : p ^ r = (P : ℝ)) (hqs : q ^ s = (Q : ℝ)) :
+    ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ, p ^ m / q ^ n ≠ 1 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤ |p ^ m / q ^ n - 1| := by
+  apply (positive_powerSeparation_iff_logForms hp hq).mpr
+  have hP' : (1 : ℝ) < P := by exact_mod_cast hP
+  have hQ' : (1 : ℝ) < Q := by exact_mod_cast hQ
+  have hP₀ := zero_lt_one.trans hP'
+  have hQ₀ := zero_lt_one.trans hQ'
+  have hnat := (positive_powerSeparation_iff_not_liouville (P : ℝ) (Q : ℝ) hP₀ hQ₀ hQ'.ne').mpr
+    (natural_logRatio_not_liouville P Q hP hQ)
+  obtain ⟨C, hC, d, hd, hlog⟩ := (positive_powerSeparation_iff_logForms hP₀ hQ₀).mp hnat
+  have hlogP : Real.log (P : ℝ) = (r : ℝ) * Real.log p := by rw [← hpr, Real.log_zpow]
+  have hlogQ : Real.log (Q : ℝ) = (s : ℝ) * Real.log q := by rw [← hqs, Real.log_zpow]
+  let K := 1 + |(r : ℝ)| + |(s : ℝ)|
+  let D := |(r : ℝ) * s|
+  have hK : 0 < K := by dsimp [K]; positivity
+  have hrs : (r : ℝ) * s ≠ 0 := by exact_mod_cast mul_ne_zero hr hs
+  have hD : 0 < D := abs_pos.mpr hrs
+  refine ⟨C / K ^ d / D, by positivity, d, hd, ?_⟩
+  intro m n hn
+  let H := 1 + |(m : ℝ)| + |(n : ℝ)|
+  have hH : 0 < H := by dsimp [H]; positivity
+  have he : ((s * m : ℤ) : ℝ) * Real.log P - ((r * n : ℤ) : ℝ) * Real.log Q =
+      ((r : ℝ) * s) * ((m : ℝ) * Real.log p - n * Real.log q) := by
+    rw [hlogP, hlogQ]; push_cast; ring
+  have ht := hlog (s * m) (r * n) (he ▸ mul_ne_zero hrs hn)
+  rw [he, abs_mul] at ht
+  have hbase : 1 + |((s * m : ℤ) : ℝ)| + |((r * n : ℤ) : ℝ)| ≤ K * H := by
+    simp only [Int.cast_mul, abs_mul, K, H]
+    nlinarith [mul_nonneg (abs_nonneg (r : ℝ)) (abs_nonneg (m : ℝ)),
+      mul_nonneg (abs_nonneg (s : ℝ)) (abs_nonneg (n : ℝ)),
+      abs_nonneg (r : ℝ), abs_nonneg (s : ℝ), abs_nonneg (m : ℝ), abs_nonneg (n : ℝ)]
+  have hh : C / (K * H) ^ d ≤ D * |(m : ℝ) * Real.log p - n * Real.log q| :=
+    (div_le_div_of_nonneg_left hC.le (by positivity) (pow_le_pow_left₀ (by positivity) hbase _)).trans ht
+  calc
+    _ = (C / (K * H) ^ d) / D := by rw [mul_pow]; ring
+    _ ≤ _ := (div_le_iff₀ hD).mpr (by simpa [mul_comm] using hh)
+
+/-- A common nonzero power of each base is an integral Laurent monomial in
+the same two positive integers. The two exponent vectors may be arbitrary. -/
+def GeneratedByTwoIntegerRadicals (p q : ℝ) : Prop :=
+  ∃ (P Q : ℕ) (r a b c d : ℤ), 1 < P ∧ 1 < Q ∧ r ≠ 0 ∧
+    p^r = (P:ℝ)^a*(Q:ℝ)^b ∧ q^r = (P:ℝ)^c*(Q:ℝ)^d
+
+/-- Polynomial lower bounds for two logarithms pass to Laurent monomials and
+their common radicals. The exponent of the lower bound is preserved, even when
+the exponent matrix is singular. -/
+private theorem positive_logForms_laurent {P Q p q : ℝ} (hP : 0 < P) (hQ : 0 < Q)
+    (r a b c d : ℤ) (hr : r ≠ 0) (hp : p^r = P^a*Q^b) (hq : q^r = P^c*Q^d)
+    {D : ℕ} {C : ℝ} (hC : 0 < C)
+    (h : ∀ i j : ℤ, (i:ℝ)*Real.log P - j*Real.log Q ≠ 0 →
+      C/(1+|(i:ℝ)|+|(j:ℝ)|)^D ≤ |(i:ℝ)*Real.log P - j*Real.log Q|) :
+    ∃ C' > (0:ℝ), ∀ m n : ℤ, (m:ℝ)*Real.log p - n*Real.log q ≠ 0 →
+      C'/(1+|(m:ℝ)|+|(n:ℝ)|)^D ≤ |(m:ℝ)*Real.log p - n*Real.log q| := by
+  have hpr : (r:ℝ)*Real.log p = (a:ℝ)*Real.log P + b*Real.log Q := by
+    simpa only [Real.log_zpow, Real.log_mul (zpow_ne_zero _ hP.ne') (zpow_ne_zero _ hQ.ne')] using congrArg Real.log hp
+  have hqr : (r:ℝ)*Real.log q = (c:ℝ)*Real.log P + d*Real.log Q := by
+    simpa only [Real.log_zpow, Real.log_mul (zpow_ne_zero _ hP.ne') (zpow_ne_zero _ hQ.ne')] using congrArg Real.log hq
+  let K := 1+|(a:ℝ)|+|(b:ℝ)|+|(c:ℝ)|+|(d:ℝ)|
+  have hK : 0 < K := by dsimp [K]; positivity
+  have hr' : 0 < |(r:ℝ)| := abs_pos.mpr (by exact_mod_cast hr)
+  refine ⟨C/K^D/|(r:ℝ)|,by positivity,?_⟩
+  intro m n hn
+  let H := 1+|(m:ℝ)|+|(n:ℝ)|
+  have hmH : |(m:ℝ)| ≤ H := by dsimp [H]; linarith [abs_nonneg (n:ℝ)]
+  have hnH : |(n:ℝ)| ≤ H := by dsimp [H]; linarith [abs_nonneg (m:ℝ)]
+  have hH : 1 ≤ H := by dsimp [H]; linarith [abs_nonneg (m:ℝ),abs_nonneg (n:ℝ)]
+  have hmixed (x y : ℤ) : |((x*m-y*n:ℤ):ℝ)| ≤ |(x:ℝ)| *H + |(y:ℝ)| *H := by
+    push_cast
+    apply (abs_sub _ _).trans
+    rw [abs_mul,abs_mul]
+    gcongr
+  let i := a*m-c*n
+  let j := d*n-b*m
+  have hj : |(j:ℝ)| ≤ |(b:ℝ)| *H + |(d:ℝ)| *H := by
+    dsimp [j]; rw [show d*n-b*m = -(b*m-d*n) by ring,Int.cast_neg,abs_neg]; exact hmixed _ _
+  have hsize : 1+|(i:ℝ)|+|(j:ℝ)| ≤ K*H := by dsimp [K]; nlinarith only [hmixed a c,hj,hH]
+  have hid : (i:ℝ)*Real.log P - j*Real.log Q = r*((m:ℝ)*Real.log p - n*Real.log q) := by
+    dsimp [i,j]; push_cast
+    linear_combination -(m:ℝ)*hpr + (n:ℝ)*hqr
+  have hform := h i j (hid ▸ mul_ne_zero (by exact_mod_cast hr) hn)
+  rw [hid,abs_mul] at hform
+  have hbase : 0 < 1+|(i:ℝ)|+|(j:ℝ)| := by positivity
+  have hh := (div_le_div_of_nonneg_left hC.le (pow_pos hbase D) (pow_le_pow_left₀ hbase.le hsize D)).trans hform
+  change C/K^D/|(r:ℝ)|/H^D ≤ _
+  calc _ = (C/(K*H)^D)/|(r:ℝ)| := by rw [mul_pow]; ring
+       _ ≤ _ := (div_le_iff₀ hr').mpr (by simpa only [mul_comm |(r:ℝ)|] using hh)
+
+/-- The existing two-integer logarithm input suffices whenever both positive
+bases are radicals of Laurent monomials in two common integer generators. -/
+theorem positive_powerSeparation_of_twoIntegerRadicals {p q : ℝ} (hp : 0 < p) (hq : 0 < q)
+    (hspan : GeneratedByTwoIntegerRadicals p q) :
+    ∃ C > (0:ℝ), ∃ D : ℕ, 0 < D ∧ ∀ m n : ℤ, p^m/q^n ≠ 1 →
+      C/(1+|(m:ℝ)|+|(n:ℝ)|)^D ≤ |p^m/q^n-1| := by
+  obtain ⟨P,Q,r,a,b,c,d,hP,hQ,hr,hpr,hqr⟩ := hspan
+  have hp' : 0 < (P:ℝ) := by exact_mod_cast (by omega : 0 < P)
+  have hq' : 0 < (Q:ℝ) := by exact_mod_cast (by omega : 0 < Q)
+  have hnat := (positive_powerSeparation_iff_not_liouville P Q hp' hq' (by exact_mod_cast (by omega : Q≠1))).mpr
+    (natural_logRatio_not_liouville P Q hP hQ)
+  obtain ⟨C,hC,D,hD,hF⟩ := (positive_powerSeparation_iff_logForms hp' hq').mp hnat
+  obtain ⟨C',hC',hf⟩ := positive_logForms_laurent hp' hq' r a b c d hr hpr hqr hC hF
+  exact (positive_powerSeparation_iff_logForms hp hq).mpr ⟨C',hC',D,hD,hf⟩
+
+/-- The prime support of a positive rational yields explicit exponents in
+two generators, by taking the differences of numerator and denominator valuations. -/
+private theorem rational_two_prime_monomial {P Q : ℕ} (hp : P.Prime) (hq : Q.Prime) (hPQ : P ≠ Q)
+    (x : ℚ) (hx : 0 < x) (hnum : x.num.natAbs.primeFactors ⊆ {P,Q})
+    (hden : x.den.primeFactors ⊆ {P,Q}) :
+    (x:ℝ) = (P:ℝ)^((x.num.natAbs.factorization P:ℤ)-x.den.factorization P) *
+      (Q:ℝ)^((x.num.natAbs.factorization Q:ℤ)-x.den.factorization Q) := by
+  have hprod (n : ℕ) (hn : n ≠ 0) (hs : n.primeFactors ⊆ {P,Q}) :
+      n = P^(n.factorization P)*Q^(n.factorization Q) := by
+    calc n = ∏ k ∈ n.primeFactors, k^n.factorization k := Nat.prod_primeFactors_pow_factorization hn
+         _ = ∏ k ∈ ({P,Q} : Finset ℕ), k^n.factorization k := by
+           apply Finset.prod_subset hs
+           intro k _ hk
+           have hzero : n.factorization k = 0 := Finsupp.notMem_support_iff.mp hk
+           simp [hzero]
+         _ = _ := by simp [hPQ]
+  have hpos := Rat.num_pos.mpr hx
+  have hnum' : (x.num : ℝ) = (P:ℝ)^(x.num.natAbs.factorization P)*(Q:ℝ)^(x.num.natAbs.factorization Q) := by
+    have h := (Nat.cast_inj (R := ℝ)).mpr (hprod _ (Int.natAbs_ne_zero.mpr hpos.ne') hnum)
+    simpa only [Nat.cast_mul,Nat.cast_pow,Nat.cast_natAbs,abs_of_nonneg hpos.le] using h
+  have hden' : (x.den : ℝ) = (P:ℝ)^(x.den.factorization P)*(Q:ℝ)^(x.den.factorization Q) := by
+    exact_mod_cast hprod _ x.den_ne_zero hden
+  rw [Rat.cast_def,hnum',hden',zpow_sub₀ (by exact_mod_cast hp.ne_zero),zpow_sub₀ (by exact_mod_cast hq.ne_zero)]
+  simp only [zpow_natCast]
+  ring
+
+/-- Power quotients of any two positive radicals of rational two-prime
+`S`-units satisfy the desired inverse-polynomial bound. Membership is tested
+on the reduced numerators and denominators, including negative valuations. -/
+theorem positive_powerSeparation_of_twoPrimeSupport {p q : ℝ} (hp : 0 < p) (hq : 0 < q)
+    (P Q : ℕ) (hP : P.Prime) (hQ : Q.Prime) (hPQ : P ≠ Q)
+    (r s : ℤ) (hr : r ≠ 0) (hs : s ≠ 0) (x y : ℚ) (hx : 0 < x) (hy : 0 < y)
+    (hpx : p^r = (x:ℝ)) (hqy : q^s = (y:ℝ))
+    (hxn : x.num.natAbs.primeFactors ⊆ {P,Q}) (hxd : x.den.primeFactors ⊆ {P,Q})
+    (hyn : y.num.natAbs.primeFactors ⊆ {P,Q}) (hyd : y.den.primeFactors ⊆ {P,Q}) :
+    ∃ C > (0:ℝ), ∃ D : ℕ, 0 < D ∧ ∀ m n : ℤ, p^m/q^n ≠ 1 →
+      C/(1+|(m:ℝ)|+|(n:ℝ)|)^D ≤ |p^m/q^n-1| := by
+  apply positive_powerSeparation_of_twoIntegerRadicals hp hq
+  obtain ⟨a,b,he⟩ : ∃ a b : ℤ, (x:ℝ) = (P:ℝ)^a*(Q:ℝ)^b :=
+    ⟨_,_,rational_two_prime_monomial hP hQ hPQ x hx hxn hxd⟩
+  obtain ⟨c,d,hf⟩ : ∃ c d : ℤ, (y:ℝ) = (P:ℝ)^c*(Q:ℝ)^d :=
+    ⟨_,_,rational_two_prime_monomial hP hQ hPQ y hy hyn hyd⟩
+  exact ⟨P,Q,r*s,a*s,b*s,c*r,d*r,hP.one_lt,hQ.one_lt,mul_ne_zero hr hs,
+    by rw [zpow_mul,hpx,he,mul_zpow,← zpow_mul,← zpow_mul],
+    by rw [mul_comm r s,zpow_mul,hqy,hf,mul_zpow,← zpow_mul,← zpow_mul]⟩
+
+private theorem positive_monomial_combine {p q : ℝ} (hp : 0 < p) (hq : 0 < q) (a b c d i j : ℤ) :
+    (p^a*q^b)^i*(p^c*q^d)^j = p^(a*i+c*j)*q^(b*i+d*j) := by
+  rw [mul_zpow,mul_zpow,← zpow_mul,← zpow_mul,← zpow_mul,← zpow_mul,
+    zpow_add₀ hp.ne',zpow_add₀ hq.ne']
+  ring
+
+/-- For independent positive bases, a two-integer logarithm reduction by
+Laurent monomials and radicals is possible exactly when the multiplicative
+group contains two natural numbers greater than one with independent exponent vectors. -/
+theorem twoIntegerRadicals_iff_integer_monomials {p q : ℝ} (hp : 0 < p) (hq : 0 < q)
+    (hind : ∀ m n : ℤ, p^m=q^n → m=0 ∧ n=0) :
+    GeneratedByTwoIntegerRadicals p q ↔ ∃ (P Q : ℕ) (a b c d : ℤ), 1<P ∧ 1<Q ∧
+      a*d-b*c ≠ 0 ∧ p^a*q^b=(P:ℝ) ∧ p^c*q^d=(Q:ℝ) := by
+  constructor
+  · rintro ⟨P,Q,r,a,b,c,d,hP,hQ,hr,hpP,hqQ⟩
+    have hp' : 0 < (P:ℝ) := by exact_mod_cast (by omega : 0<P)
+    have hq' : 0 < (Q:ℝ) := by exact_mod_cast (by omega : 0<Q)
+    have he (i j : ℤ) : p^(r*i)*q^(r*j) = (P:ℝ)^(a*i+c*j)*(Q:ℝ)^(b*i+d*j) := by
+      rw [zpow_mul,zpow_mul,hpP,hqQ,positive_monomial_combine hp' hq']
+    have hker (i j : ℤ) (hi : a*i+c*j=0) (hj : b*i+d*j=0) : i=0 ∧ j=0 := by
+      have hh := he i j
+      rw [hi,hj,zpow_zero,zpow_zero,mul_one] at hh
+      have hpow : p^(r*i) = q^(-(r*j)) := by
+        rw [zpow_neg]; exact eq_inv_of_mul_eq_one_left hh
+      obtain ⟨h1,h2⟩ := hind _ _ hpow
+      exact ⟨(mul_eq_zero.mp h1).resolve_left hr,(mul_eq_zero.mp (neg_eq_zero.mp h2)).resolve_left hr⟩
+    let D := a*d-b*c
+    have hD : D≠0 := by
+      intro hz
+      change a*d-b*c=0 at hz
+      obtain ⟨hd,hb'⟩ := hker d (-b) (by linarith) (by ring)
+      have hb := neg_eq_zero.mp hb'
+      obtain ⟨hc,ha'⟩ := hker c (-a) (by ring) (by simp [hb,hd])
+      have ha := neg_eq_zero.mp ha'
+      have h := (hker 1 0 (by simp [ha]) (by simp [hb])).1
+      omega
+    let e := D.sign
+    have he0 : e ≠ 0 := by simpa [e] using hD
+    have hDe : D*e=(D.natAbs:ℤ) := Int.mul_sign_self _
+    let k := D.natAbs
+    have hk : k ≠ 0 := Int.natAbs_ne_zero.mpr hD
+    refine ⟨P^k,Q^k,r*(d*e),r*(-b*e),r*(-c*e),r*(a*e),
+      one_lt_pow₀ hP hk,one_lt_pow₀ hQ hk,?_,?_,?_⟩
+    · have hh : r*(d*e)*(r*(a*e)) - r*(-b*e)*(r*(-c*e)) = r^2*e^2*D := by dsimp [D]; ring
+      rw [hh]; exact mul_ne_zero (mul_ne_zero (pow_ne_zero _ hr) (pow_ne_zero _ he0)) hD
+    · rw [he,show a*(d*e)+c*(-b*e)=D*e from by dsimp [D]; ring,
+        show b*(d*e)+d*(-b*e)=0 from by ring,hDe]
+      simp only [k,zpow_zero,mul_one,zpow_natCast,Nat.cast_pow]
+    · rw [he,show a*(-c*e)+c*(a*e)=0 from by ring,
+        show b*(-c*e)+d*(a*e)=D*e from by dsimp [D]; ring,hDe]
+      simp only [k,zpow_zero,one_mul,zpow_natCast,Nat.cast_pow]
+  · rintro ⟨P,Q,a,b,c,d,hP,hQ,hD,h1,h2⟩
+    refine ⟨P,Q,a*d-b*c,d,-b,-c,a,hP,hQ,hD,?_,?_⟩
+    · rw [← h1,← h2,positive_monomial_combine hp hq,show b*d+d*(-b)=0 from by ring,zpow_zero,mul_one]
+      congr 1; ring
+    · rw [← h1,← h2,positive_monomial_combine hp hq,show a*(-c)+c*a=0 from by ring,zpow_zero,one_mul]
+      congr 1; ring
+
+private theorem positive_rational_natural_iff_valuations (q : ℚ) (hq : 0 < q) :
+    (∃ n : ℕ, q=n) ↔ ∀ l : ℕ, l.Prime → 0 ≤ padicValRat l q := by
+  constructor
+  · rintro ⟨n,rfl⟩ l _
+    exact zero_le_padicValRat_of_nat n
+  · intro h
+    have hden : q.den=1 := by
+      by_contra hn
+      obtain ⟨l,hl,hd⟩ := Nat.exists_prime_and_dvd hn
+      have hm := hl.factorization_pos_of_dvd q.den_ne_zero hd
+      rw [Nat.factorization_def _ hl] at hm
+      rcases q.num_or_den_zero_padicVal hl with hnum | hzero
+      · have hv := h l hl
+        rw [padicValRat_def,hnum] at hv
+        omega
+      · omega
+    refine ⟨q.num.natAbs,?_⟩
+    calc q = (q.num : ℚ)/q.den := q.num_div_den.symm
+         _ = _ := by simp [hden,abs_of_nonneg (Rat.num_nonneg.mpr hq.le)]
+
+private theorem rational_monomial_valuation {x y : ℚ} (hx : 0<x) (hy : 0<y)
+    (l : ℕ) (hl : l.Prime) (i j : ℤ) :
+    padicValRat l (x^i*y^j) = i*padicValRat l x+j*padicValRat l y := by
+  let : Fact l.Prime := ⟨hl⟩
+  rw [padicValRat.mul (zpow_ne_zero _ hx.ne') (zpow_ne_zero _ hy.ne'),padicValRat.zpow,padicValRat.zpow]
+
+/-- For independent positive rational bases the two-integer reduction has
+an exact valuation criterion. All nonzero pairs of prime valuations must lie
+in a common open half-plane with integral normal. Only primes in the reduced
+numerators and denominators can yield nonzero pairs. -/
+theorem twoIntegerRadicals_rat_iff_valuation_direction (x y : ℚ) (hx : 0<x) (hy : 0<y)
+    (hind : ∀ m n : ℤ, (x:ℝ)^m=(y:ℝ)^n → m=0 ∧ n=0) :
+    GeneratedByTwoIntegerRadicals (x:ℝ) (y:ℝ) ↔ ∃ a b : ℤ, ∀ l : ℕ, l.Prime →
+      (padicValRat l x≠0 ∨ padicValRat l y≠0) → 0<a*padicValRat l x+b*padicValRat l y := by
+  rw [twoIntegerRadicals_iff_integer_monomials (by exact_mod_cast hx) (by exact_mod_cast hy) hind]
+  constructor
+  · rintro ⟨P,Q,a,b,c,d,_,_,hdet,he,hf⟩
+    refine ⟨a+c,b+d,?_⟩
+    intro l hl hne
+    let X := padicValRat l x
+    let Y := padicValRat l y
+    have hP : x^a*y^b = (P:ℚ) := by exact_mod_cast he
+    have hQ : x^c*y^d = (Q:ℚ) := by exact_mod_cast hf
+    have hi : 0 ≤ a*X+b*Y := by rw [← rational_monomial_valuation hx hy l hl,hP]; exact zero_le_padicValRat_of_nat _
+    have hj : 0 ≤ c*X+d*Y := by rw [← rational_monomial_valuation hx hy l hl,hQ]; exact zero_le_padicValRat_of_nat _
+    change 0 < (a+c)*X+(b+d)*Y
+    by_contra! hn
+    have hi0 : a*X+b*Y=0 := by linarith
+    have hj0 : c*X+d*Y=0 := by linarith
+    have hX : (a*d-b*c)*X=0 := by linear_combination d*hi0-b*hj0
+    have hY : (a*d-b*c)*Y=0 := by linear_combination a*hj0-c*hi0
+    exact hne.elim (fun h ↦ h ((mul_eq_zero.mp hX).resolve_left hdet)) (fun h ↦ h ((mul_eq_zero.mp hY).resolve_left hdet))
+  · rintro ⟨a,b,hpos⟩
+    let k : ℤ := (x.den:ℤ)+y.den+2
+    have hk : 2 ≤ k := by dsimp [k]; omega
+    have hdet : (k*a+1)*(k*b+1)-(k*b)*(k*a) ≠ 0 := by
+      intro he
+      have hd : k ∣ (1:ℤ) := ⟨-(a+b),by linarith⟩
+      have hle := Int.le_of_dvd (by decide : 0 < (1:ℤ)) hd
+      omega
+    have floorVal (q : ℚ) (l : ℕ) : -(q.den:ℤ) ≤ padicValRat l q := by
+      rw [padicValRat_def]
+      have h := Nat.multiplicity_le_self (p := l) q.den
+      omega
+    have hi (l : ℕ) (hl : l.Prime) :
+        0 ≤ (k*a+1)*padicValRat l x+(k*b)*padicValRat l y ∧
+        0 ≤ (k*a)*padicValRat l x+(k*b+1)*padicValRat l y := by
+      by_cases h : padicValRat l x≠0 ∨ padicValRat l y≠0
+      · have hz : 1 ≤ a*padicValRat l x+b*padicValRat l y := hpos l hl h
+        have hs := mul_le_mul_of_nonneg_left hz (by omega : 0≤k)
+        have hx' := floorVal x l
+        have hy' := floorVal y l
+        dsimp [k] at hs ⊢
+        constructor <;> nlinarith only [hs,hx',hy', Nat.cast_nonneg (α := ℤ) x.den, Nat.cast_nonneg (α := ℤ) y.den]
+      · push Not at h
+        simp [h.1,h.2]
+    have hw (i j : ℤ) (hij : i ≠ 0 ∨ j ≠ 0)
+        (hv : ∀ l, l.Prime → 0≤ i*padicValRat l x+j*padicValRat l y) :
+        ∃ P : ℕ, 1<P ∧ (x:ℝ)^i*(y:ℝ)^j=P := by
+      have hh := (positive_rational_natural_iff_valuations (x^i*y^j) (mul_pos (zpow_pos hx _) (zpow_pos hy _))).mpr
+        fun l hl ↦ (rational_monomial_valuation hx hy l hl i j).symm ▸ hv l hl
+      obtain ⟨P,he⟩ := hh
+      have he' : (x:ℝ)^i*(y:ℝ)^j=P := by exact_mod_cast he
+      have hP0 : 0 < P := by
+        have hh : 0<(P:ℚ) := he ▸ mul_pos (zpow_pos hx _) (zpow_pos hy _)
+        exact_mod_cast hh
+      have hP1 : P ≠ 1 := by
+        intro h1
+        rw [h1,Nat.cast_one] at he'
+        have hh := hind i (-j) (by rw [zpow_neg]; exact eq_inv_of_mul_eq_one_left he')
+        exact hij.elim (fun h ↦ h hh.1) (fun h ↦ h (neg_eq_zero.mp hh.2))
+      exact ⟨P,by omega,he'⟩
+    have h1 : k*a+1≠0 ∨ k*b≠0 := by by_contra! h; apply hdet; rw [h.1,h.2]; ring
+    have h2 : k*a≠0 ∨ k*b+1≠0 := by by_contra! h; apply hdet; rw [h.1,h.2]; ring
+    obtain ⟨P,hP,he⟩ := hw _ _ h1 fun l hl ↦ (hi l hl).1
+    obtain ⟨Q,hQ,hf⟩ := hw _ _ h2 fun l hl ↦ (hi l hl).2
+    exact ⟨P,Q,k*a+1,k*b,k*a,k*b+1,hP,hQ,hdet,he,hf⟩
+
+/-- Test a finite family of nonzero lattice vectors for common strict
+positivity by taking a lowest angular row relative to a feasible normal.
+Conversely an extreme row gives an integral feasible normal explicitly. -/
+private theorem integer_halfPlane_iff_extreme (S : Finset ℕ) (f g : ℕ → ℤ) :
+    (∃ a b : ℤ, ∀ i ∈ S, 0<a*f i+b*g i) ↔ S=∅ ∨ ∃ i ∈ S, ∀ j ∈ S,
+      0<f i*g j-g i*f j ∨ (f i*g j-g i*f j=0 ∧ 0<f i*f j+g i*g j) := by
+  constructor
+  · rintro ⟨a,b,hpos⟩
+    rcases S.eq_empty_or_nonempty with hS | hS
+    · exact Or.inl hS
+    let D (i : ℕ) := a*f i+b*g i
+    let E (i : ℕ) := -b*f i+a*g i
+    obtain ⟨i,hi,hmin⟩ := S.exists_min_image (fun j ↦ (E j:ℚ)/(D j:ℚ)) hS
+    refine Or.inr ⟨i,hi,?_⟩
+    intro j hj
+    have hDi : 0 < D i := hpos i hi
+    have hDj : 0 < D j := hpos j hj
+    have hs : E i*D j ≤ E j*D i := by
+      exact_mod_cast (div_le_div_iff₀ (by exact_mod_cast hDi) (by exact_mod_cast hDj)).mp (hmin j hj)
+    have hn : 0 < a^2+b^2 := by
+      by_contra! h
+      have ha : a=0 := by nlinarith [sq_nonneg a,sq_nonneg b]
+      have hb : b=0 := by nlinarith [sq_nonneg b]
+      simp [D,ha,hb] at hDi
+    let det := f i*g j-g i*f j
+    have hid : (a^2+b^2)*det = E j*D i-E i*D j := by dsimp [E,D,det]; ring
+    have hd : 0 ≤ det := (mul_nonneg_iff_of_pos_left hn).mp (hid ▸ sub_nonneg.mpr hs)
+    rcases hd.eq_or_lt with he | he
+    · right
+      refine ⟨he.symm,?_⟩
+      have hj' : E j*D i=E i*D j := sub_eq_zero.mp (by rw [← hid,← he,mul_zero])
+      have hc : (a^2+b^2)*(f i*f j+g i*g j)=D i*D j+E i*E j := by dsimp [D,E]; ring
+      have hprod : D i*(D i*D j+E i*E j) = ((D i)^2+(E i)^2)*D j := by linear_combination E i*hj'
+      have hsq : 0 < (D i)^2+(E i)^2 := by positivity
+      exact (mul_pos_iff_of_pos_left hn).mp (hc ▸ (mul_pos_iff_of_pos_left hDi).mp (hprod ▸ mul_pos hsq hDj))
+    · exact Or.inl he
+  · rintro (rfl | ⟨i,hi,hrow⟩)
+    · exact ⟨0,0,by simp⟩
+    let C := 1+∑ j ∈ S, |f i*f j+g i*g j|
+    have hC : 0 < C := by dsimp [C]; positivity
+    refine ⟨f i-C*g i,g i+C*f i,?_⟩
+    intro j hj
+    have hid : (f i-C*g i)*f j+(g i+C*f i)*g j = (f i*f j+g i*g j)+C*(f i*g j-g i*f j) := by ring
+    rw [hid]
+    rcases hrow j hj with hd | ⟨hz,hp⟩
+    · have hu := Finset.single_le_sum (f := fun j ↦ |f i*f j+g i*g j|) (fun _ _ ↦ abs_nonneg _) hj
+      have hh : 1 ≤ f i*g j-g i*f j := hd
+      have hm := mul_le_mul_of_nonneg_left hh hC.le
+      dsimp only [C] at hm ⊢
+      linarith [neg_abs_le (f i*f j+g i*g j)]
+    · simpa [hz] using hp
+
+/-- Finite integer test for applicability of the two-integer logarithm input
+to a pair of positive independent rationals. It enumerates the actual primes
+of their reduced numerators and denominators and compares row determinants
+and dot products. -/
+def twoIntegerRadicalsTest (x y : ℚ) : Bool :=
+  let v (q : ℚ) (l : ℕ) : ℤ := (q.num.natAbs.factorization l:ℤ)-q.den.factorization l
+  let S := (x.num.natAbs.primeFactors ∪ x.den.primeFactors ∪ y.num.natAbs.primeFactors ∪
+    y.den.primeFactors).filter (fun l ↦ v x l≠0 ∨ v y l≠0)
+  decide (S=∅ ∨ ∃ i ∈ S, ∀ j ∈ S,
+    0<v x i*v y j-v y i*v x j ∨ (v x i*v y j-v y i*v x j=0 ∧ 0<v x i*v x j+v y i*v y j))
+
+/-- Correctness of the finite test, including both affirmative certificates
+and obstructions to any Laurent-monomial reduction to the integer theorem. -/
+theorem twoIntegerRadicals_rat_iff_test (x y : ℚ) (hx : 0<x) (hy : 0<y)
+    (hind : ∀ m n : ℤ, (x:ℝ)^m=(y:ℝ)^n → m=0 ∧ n=0) :
+    GeneratedByTwoIntegerRadicals (x:ℝ) (y:ℝ) ↔ twoIntegerRadicalsTest x y = true := by
+  let v (q : ℚ) (l : ℕ) : ℤ := (q.num.natAbs.factorization l:ℤ)-q.den.factorization l
+  let primes (q : ℚ) := q.num.natAbs.primeFactors ∪ q.den.primeFactors
+  let S := (primes x ∪ primes y).filter (fun l ↦ v x l≠0 ∨ v y l≠0)
+  have hv (q : ℚ) {l : ℕ} (hl : l.Prime) : padicValRat l q=v q l := by
+    simp only [padicValRat_def,padicValInt,v,Nat.factorization_def _ hl]
+  have hs (q : ℚ) {l : ℕ} (hn : v q l ≠ 0) : l ∈ primes q := by
+    by_contra h
+    have hh : l ∉ q.num.natAbs.primeFactors ∧ l ∉ q.den.primeFactors := by simpa [primes] using h
+    have h1 : q.num.natAbs.factorization l = 0 := Finsupp.notMem_support_iff.mp hh.1
+    have h2 : q.den.factorization l = 0 := Finsupp.notMem_support_iff.mp hh.2
+    exact hn (by simp [v,h1,h2])
+  have hp (q : ℚ) {l : ℕ} (h : l∈primes q) : l.Prime := by
+    rcases Finset.mem_union.mp h with h | h <;> exact Nat.prime_of_mem_primeFactors h
+  rw [twoIntegerRadicals_rat_iff_valuation_direction x y hx hy hind]
+  calc _ ↔ ∃ a b : ℤ, ∀ i ∈ S, 0<a*v x i+b*v y i := by
+         constructor
+         · rintro ⟨a,b,hab⟩
+           refine ⟨a,b,?_⟩
+           intro i hi
+           obtain ⟨hs,hn⟩ := Finset.mem_filter.mp hi
+           have hl := (Finset.mem_union.mp hs).elim (hp x) (hp y)
+           simpa only [hv _ hl] using hab i hl (by simpa only [hv _ hl] using hn)
+         · rintro ⟨a,b,hab⟩
+           refine ⟨a,b,?_⟩
+           intro i hi hn
+           simp only [hv _ hi] at hn ⊢
+           exact hab i (Finset.mem_filter.mpr ⟨Finset.mem_union.mpr (hn.imp (hs x) (hs y)),hn⟩)
+       _ ↔ _ := by
+         rw [integer_halfPlane_iff_extreme]
+         simp only [twoIntegerRadicalsTest,← Finset.union_assoc,primes,S,v,decide_eq_true_eq]
+
+/-- A positive rational pair passing the finite factorization test has the
+required lower bound from the integer two-logarithm theorem alone. -/
+theorem positive_powerSeparation_of_rat_test (x y : ℚ) (hx : 0<x) (hy : 0<y)
+    (hind : ∀ m n : ℤ, (x:ℝ)^m=(y:ℝ)^n → m=0 ∧ n=0) (h : twoIntegerRadicalsTest x y = true) :
+    ∃ C > (0:ℝ), ∃ D : ℕ, 0<D ∧ ∀ m n : ℤ, (x:ℝ)^m/(y:ℝ)^n ≠ 1 →
+      C/(1+|(m:ℝ)|+|(n:ℝ)|)^D ≤ |(x:ℝ)^m/(y:ℝ)^n-1| :=
+  positive_powerSeparation_of_twoIntegerRadicals (by exact_mod_cast hx) (by exact_mod_cast hy)
+    ((twoIntegerRadicals_rat_iff_test x y hx hy hind).mpr h)
+
+private theorem prime_quotient_valuation {P Q l : ℕ} (hP : P.Prime) (hQ : Q.Prime) (hl : l.Prime) :
+    padicValRat l ((P:ℚ)/Q) = (if l=P then (1:ℤ) else 0) - (if l=Q then 1 else 0) := by
+  let : Fact l.Prime := ⟨hl⟩
+  have hv (u : ℕ) (hu : u.Prime) : padicValRat l (u:ℚ) = if l=u then 1 else 0 := by
+    rw [padicValRat.of_nat]
+    by_cases he : l=u
+    · subst u; simp [Nat.multiplicity_self hl.one_lt]
+    · rw [ite_eq_right he,multiplicity_eq_zero_of_not_dvd (fun h ↦ he ((Nat.prime_dvd_prime_iff_eq hl hu).mp h))]
+      rfl
+  rw [padicValRat.div (by exact_mod_cast hP.ne_zero) (by exact_mod_cast hQ.ne_zero),hv _ hP,hv _ hQ]
+
+/-- Quotients of four distinct primes are genuinely outside every two-integer
+Laurent-radical reduction, although the two positive rational bases are
+multiplicatively independent. The opposing valuations at the first numerator
+and denominator preclude a common positive direction. -/
+theorem disjoint_prime_quotients_outside_twoIntegerRadicals {P Q R S : ℕ}
+    (hP : P.Prime) (hQ : Q.Prime) (hR : R.Prime) (hS : S.Prime)
+    (hPQ : P≠Q) (hPR : P≠R) (hPS : P≠S) (hQR : Q≠R) (hQS : Q≠S) (hRS : R≠S) :
+    (∀ m n : ℤ, ((P:ℝ)/Q)^m=((R:ℝ)/S)^n → m=0 ∧ n=0) ∧
+      ¬ GeneratedByTwoIntegerRadicals ((P:ℝ)/Q) ((R:ℝ)/S) := by
+  let x : ℚ := (P:ℚ)/Q
+  let y : ℚ := (R:ℚ)/S
+  have hx : 0<x := div_pos (by exact_mod_cast hP.pos) (by exact_mod_cast hQ.pos)
+  have hy : 0<y := div_pos (by exact_mod_cast hR.pos) (by exact_mod_cast hS.pos)
+  have hPx : padicValRat P x=1 := by simp [x,prime_quotient_valuation hP hQ hP,hPQ]
+  have hPy : padicValRat P y=0 := by simp [y,prime_quotient_valuation hR hS hP,hPR,hPS]
+  have hQx : padicValRat Q x= -1 := by simp [x,prime_quotient_valuation hP hQ hQ,hPQ.symm]
+  have hQy : padicValRat Q y=0 := by simp [y,prime_quotient_valuation hR hS hQ,hQR,hQS]
+  have hRx : padicValRat R x=0 := by simp [x,prime_quotient_valuation hP hQ hR,hPR.symm,hQR.symm]
+  have hRy : padicValRat R y=1 := by simp [y,prime_quotient_valuation hR hS hR,hRS]
+  have hind : ∀ m n : ℤ, (x:ℝ)^m=(y:ℝ)^n → m=0 ∧ n=0 := by
+    intro m n he
+    have h : x^m=y^n := by exact_mod_cast he
+    have hv (l : ℕ) (hl : l.Prime) : m*padicValRat l x=n*padicValRat l y := by
+      let : Fact l.Prime := ⟨hl⟩
+      simpa only [padicValRat.zpow] using congrArg (padicValRat l) h
+    exact ⟨by simpa [hPx,hPy] using hv P hP, by simpa [hRx,hRy] using (hv R hR).symm⟩
+  have hout : ¬ GeneratedByTwoIntegerRadicals (x:ℝ) (y:ℝ) := by
+    rw [twoIntegerRadicals_rat_iff_valuation_direction x y hx hy hind]
+    rintro ⟨a,b,h⟩
+    have ha := h P hP (Or.inl (by simp [hPx]))
+    have hb := h Q hQ (Or.inl (by simp [hQx]))
+    simp only [hPx,hPy,hQx,hQy,mul_one,mul_zero,mul_neg,add_zero] at ha hb
+    omega
+  simpa [x,y] using And.intro hind hout
+
+/-- If the exponentials of u and v are multiplicatively independent, any
+choices of these two logarithms are rationally independent together with
+the principal logarithm of -1. Doubling a relation removes the torsion
+factor before applying multiplicative independence. -/
+private theorem linearIndependent_twoLogs_and_log_neg_one_of_independentPowers {u v : ℂ}
+    (hind : ∀ m n : ℤ, Complex.exp u ^ m = Complex.exp v ^ n → m = 0 ∧ n = 0) :
+    LinearIndependent ℚ ![u, v, Complex.log (-1)] := by
+  apply (LinearIndependent.iff_fractionRing ℤ ℚ).mp
+  apply Fintype.linearIndependent_iff.mpr
+  intro c hc
+  have H : (c 0 : ℂ) * u + (c 1 : ℂ) * v + (c 2 : ℂ) * Complex.log (-1) = 0 := by
+    simpa [Fin.sum_univ_three, zsmul_eq_mul, add_assoc] using hc
+  have hE : Complex.exp u ^ (2 * c 0) * Complex.exp v ^ (2 * c 1) = 1 := by
+    have he : Complex.exp (((2 * c 0 : ℤ) : ℂ) * u + ((2 * c 1 : ℤ) : ℂ) * v +
+        (c 2 : ℂ) * (2 * Real.pi * Complex.I)) = 1 := by
+      rw [show ((2 * c 0 : ℤ) : ℂ) * u + ((2 * c 1 : ℤ) : ℂ) * v +
+          (c 2 : ℂ) * (2 * Real.pi * Complex.I) = 2 * ((c 0 : ℂ) * u +
+          (c 1 : ℂ) * v + (c 2 : ℂ) * Complex.log (-1)) by
+        rw [Complex.log_neg_one]; push_cast; ring, H, mul_zero, Complex.exp_zero]
+    simpa only [Complex.exp_add, Complex.exp_int_mul, Complex.exp_two_pi_mul_I,
+      one_zpow, mul_one] using he
+  have heq : Complex.exp u ^ (2 * c 0) = Complex.exp v ^ (-(2 * c 1)) := by
+    rw [zpow_neg, ← mul_eq_one_iff_eq_inv₀ (zpow_ne_zero _ (Complex.exp_ne_zero _))]
+    exact hE
+  obtain ⟨h₀, h₁⟩ := hind _ _ heq
+  have hc₀ : c 0 = 0 := by omega
+  have hc₁ : c 1 = 0 := by omega
+  rw [hc₀, hc₁, Int.cast_zero, zero_mul, zero_mul, zero_add, zero_add] at H
+  have hp : Complex.log (-1) ≠ 0 := by
+    rw [Complex.log_neg_one]
+    exact mul_ne_zero (Complex.ofReal_ne_zero.mpr Real.pi_ne_zero) Complex.I_ne_zero
+  have hc₂ : c 2 = 0 := by exact_mod_cast (mul_eq_zero.mp H).resolve_right hp
+  intro i
+  fin_cases i <;> assumption
+
+/-- A rational relation between the principal period and the two logarithms
+is exactly the obstruction to multiplicative independence. This applies
+to every choice of logarithms, including those shifted by integral periods. -/
+theorem linearIndependent_twoLogs_and_log_neg_one_iff {u v : ℂ} :
+    LinearIndependent ℚ ![u, v, Complex.log (-1)] ↔
+      ∀ m n : ℤ, Complex.exp u ^ m = Complex.exp v ^ n → m = 0 ∧ n = 0 := by
+  refine ⟨?_, linearIndependent_twoLogs_and_log_neg_one_of_independentPowers⟩
+  intro h m n he
+  have hind := Fintype.linearIndependent_iff.mp ((LinearIndependent.iff_fractionRing ℤ ℚ).mpr h)
+  have hex : Complex.exp ((m : ℂ) * u - (n : ℂ) * v) = 1 := by
+    rw [Complex.exp_sub, Complex.exp_int_mul, Complex.exp_int_mul, he, div_self (zpow_ne_zero _ (Complex.exp_ne_zero _))]
+  obtain ⟨k, hk⟩ := Complex.exp_eq_one_iff.mp hex
+  let c : Fin 3 → ℤ := ![m, -n, -(2 * k)]
+  have hzero : ∑ i : Fin 3, c i • (![u, v, Complex.log (-1)] i) = 0 := by
+    simp [c, Fin.sum_univ_three, zsmul_eq_mul, Complex.log_neg_one]
+    linear_combination hk
+  exact ⟨hind c hzero 0, by simpa [c] using hind c hzero 1⟩
+
+/-- The fixed input-polynomial data used by the independent Baker–Feldman
+bound exist for every algebraic exponential. -/
+private theorem integerPolynomial_witness_of_algebraic {z : ℂ} (hz : IsAlgebraic ℚ z) :
+    ∃ p : Polynomial ℤ, 0 < p.natDegree ∧ Polynomial.aeval z p = 0 ∧
+      ∃ H : ℝ, 1 ≤ H ∧ ∀ j, |(p.coeff j : ℝ)| ≤ H := by
+  obtain ⟨p, hp, he⟩ := (IsFractionRing.isAlgebraic_iff ℤ ℚ ℂ).mpr hz
+  refine ⟨p, ?_, he, max 1 (∑ i ∈ p.support, |(p.coeff i : ℝ)|), le_max_left _ _, ?_⟩
+  · by_contra! hd
+    have hc := Polynomial.eq_C_of_natDegree_eq_zero (Nat.eq_zero_of_le_zero hd)
+    rw [hc, Polynomial.aeval_C] at he
+    have hzero : p.coeff 0 = 0 := (FaithfulSMul.algebraMap_injective ℤ ℂ) (he.trans (map_zero _).symm)
+    exact hp (by simpa [hzero] using hc)
+  · intro j
+    by_cases hj : j ∈ p.support
+    · exact (Finset.single_le_sum (f := fun i ↦ |(p.coeff i : ℝ)|)
+        (fun i _ ↦ abs_nonneg _) hj).trans (le_max_right _ _)
+    · simp [Polynomial.notMem_support_iff.mp hj]
+
+/-- The principal logarithm of any nonzero power quotient has an even winding
+coefficient of size at most one plus the sum of the two input coefficient sizes. -/
+private theorem powerQuotient_log_winding {a b : ℂ} (ha : a ≠ 0) (hb : b ≠ 0)
+    (m n : ℤ) : ∃ k : ℤ, |((2 * k : ℤ) : ℝ)| ≤ 1 + |(m : ℝ)| + |(n : ℝ)| ∧
+      (m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b - (2 * (k : ℂ)) * Complex.log (-1) =
+        Complex.log (a ^ m / b ^ n) := by
+  let w := a ^ m / b ^ n
+  let L := (m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b
+  have hL : Complex.exp L = w := by
+    dsimp [L, w]
+    rw [Complex.exp_sub, Complex.exp_int_mul, Complex.exp_int_mul, Complex.exp_log ha, Complex.exp_log hb]
+  have hw : w ≠ 0 := div_ne_zero (zpow_ne_zero _ ha) (zpow_ne_zero _ hb)
+  obtain ⟨k, hk⟩ := Complex.exp_eq_exp_iff_exists_int.mp (hL.trans (Complex.exp_log hw).symm)
+  refine ⟨k, ?_, ?_⟩
+  · have hk' : (k : ℂ) * (2 * Real.pi * Complex.I) = L - Complex.log w := by rw [hk]; ring
+    have him := congrArg Complex.im hk'
+    simp [L, Complex.mul_im, Complex.log_im] at him
+    have hl : |(m : ℝ) * a.arg - (n : ℝ) * b.arg - w.arg| ≤
+        |(m : ℝ)| * Real.pi + |(n : ℝ)| * Real.pi + Real.pi := calc
+      _ ≤ (|(m : ℝ) * a.arg| + |(n : ℝ) * b.arg|) + |w.arg| :=
+        (abs_sub _ _).trans (add_le_add (abs_sub _ _) le_rfl)
+      _ ≤ _ := by
+        rw [abs_mul, abs_mul]
+        gcongr <;> apply Complex.abs_arg_le_pi
+    rw [← him] at hl
+    push_cast
+    rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+    simp only [abs_mul, abs_of_pos Real.pi_pos, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at hl
+    exact le_of_mul_le_mul_right (by nlinarith : 2 * |(k : ℝ)| * Real.pi ≤ _) Real.pi_pos
+  · change L - _ = Complex.log w
+    rw [hk, Complex.log_neg_one]
+    ring
+
+/-- Integer coefficients, including zero, have the degree-one polynomial
+witness required by a Baker–Feldman estimate of bounded algebraic degree. -/
+private theorem logCoefficient_integer_linearPolynomial (c : ℤ) (B : ℝ) (hB : 1 ≤ B)
+    (hc : |(c : ℝ)| ≤ B) : ∃ p : Polynomial ℤ, p.natDegree = 1 ∧
+      Polynomial.aeval (c : ℂ) p = 0 ∧ ∀ j, |(p.coeff j : ℝ)| ≤ B := by
+  refine ⟨Polynomial.X - Polynomial.C c, Polynomial.natDegree_X_sub_C _, by simp, ?_⟩
+  intro j
+  rw [Polynomial.coeff_sub, Polynomial.coeff_X, Polynomial.coeff_C]
+  rcases j with _ | _ | j
+  · simpa using hc
+  · simpa using hB
+  · simpa using hB.trans' zero_le_one
+
+/-- The rank-three, degree-one specialization of the independent Baker–Feldman
+bound. Each fixed logarithm comes with algebraic input data. The algebraic
+coefficients of the linear form vary with the height bound. -/
+def BakerFeldmanIndependentThree : Prop :=
+  ∀ (l : Fin 3 → ℂ) (p : Fin 3 → Polynomial ℤ) (H : Fin 3 → ℝ),
+      (∀ i, 0 < (p i).natDegree ∧ 1 ≤ H i ∧ (∀ j, |((p i).coeff j : ℝ)| ≤ H i) ∧
+        Polynomial.aeval (Complex.exp (l i)) (p i) = 0) → LinearIndependent ℚ l →
+      ∃ d : ℕ, ∀ B : ℝ, 2 ≤ B → ∀ β : Fin 4 → ℂ,
+        (∀ i, ∃ q : Polynomial ℤ, q.natDegree = 1 ∧ Polynomial.aeval (β i) q = 0 ∧
+          ∀ j, |(q.coeff j : ℝ)| ≤ B) → β ≠ 0 →
+        1 / B ^ d ≤ ‖β 0 + ∑ i : Fin 3, β i.succ * l i‖
+
+/-- Specialize the independent Baker–Feldman bound in rank three and
+coefficient degree one to any two independent nonzero algebraic numbers.
+This includes the positive-real and unit-circle cases of Theorem 7.3.3.4. Its
+hypothesis is `BAKER_LOWER_BOUND_INDEPENDENT` in HOL Light's
+`Baker/theorem.ml`, with the input and coefficient polynomials over ℤ.
+All independence, polynomial-height and logarithm-branch obligations are
+discharged here. -/
+theorem powerSeparation_of_bakerFeldman_independent
+    (hcore : BakerFeldmanIndependentThree)
+    (a b : ℂ) (haA : IsAlgebraic ℚ a) (hbA : IsAlgebraic ℚ b) (ha₀ : a ≠ 0) (hb₀ : b ≠ 0)
+    (hind : ∀ m n : ℤ, a ^ m = b ^ n → m = 0 ∧ n = 0) :
+    ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ, a ^ m / b ^ n ≠ 1 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤ ‖a ^ m / b ^ n - 1‖ := by
+  let l : Fin 3 → ℂ := ![Complex.log a, Complex.log b, Complex.log (-1)]
+  have he (i) : IsAlgebraic ℚ (Complex.exp (l i)) := by
+    fin_cases i <;> simp [l, Complex.exp_log, ha₀, hb₀, haA, hbA, isAlgebraic_one.neg]
+  choose p hp heval H hH hcoef using fun i ↦ integerPolynomial_witness_of_algebraic (he i)
+  have hlin : LinearIndependent ℚ l := linearIndependent_twoLogs_and_log_neg_one_iff.mpr
+    (by simpa [Complex.exp_log ha₀, Complex.exp_log hb₀] using hind)
+  obtain ⟨d, hbound⟩ := hcore l p H (fun i ↦ ⟨hp i, hH i, hcoef i, heval i⟩) hlin
+  refine ⟨(1 / 2) / 2 ^ d, by positivity, d + 1, by omega, ?_⟩
+  intro m n hne
+  let H₀ : ℝ := 1 + |(m : ℝ)| + |(n : ℝ)|
+  have hH₀ : 1 ≤ H₀ := by dsimp [H₀]; linarith [abs_nonneg (m : ℝ), abs_nonneg (n : ℝ)]
+  obtain ⟨k, hk, hlog⟩ := powerQuotient_log_winding ha₀ hb₀ m n
+  let c : Fin 4 → ℤ := ![0, m, -n, -(2 * k)]
+  let β : Fin 4 → ℂ := fun i ↦ (c i : ℂ)
+  have hc (i) : |((c i : ℤ) : ℝ)| ≤ 2 * H₀ := by
+    have hm : |(m : ℝ)| ≤ H₀ := by dsimp [H₀]; linarith [abs_nonneg (n : ℝ)]
+    have hn : |(n : ℝ)| ≤ H₀ := by dsimp [H₀]; linarith [abs_nonneg (m : ℝ)]
+    have htwo : H₀ ≤ 2 * H₀ := by linarith
+    fin_cases i
+    · simp [c]; linarith
+    · exact hm.trans htwo
+    · simpa [c] using hn.trans htwo
+    · simpa [c] using hk.trans htwo
+  have hβ : β ≠ 0 := by
+    intro h
+    have hmC : (m : ℂ) = 0 := by simpa [β, c] using congrFun h (1 : Fin 4)
+    have hnC : (n : ℂ) = 0 := by simpa [β, c] using congrFun h (2 : Fin 4)
+    have hm : m = 0 := by exact_mod_cast hmC
+    have hn : n = 0 := by exact_mod_cast hnC
+    simp [hm, hn] at hne
+  have hl : β 0 + ∑ i : Fin 3, β i.succ * l i = Complex.log (a ^ m / b ^ n) := by
+    convert hlog using 1
+    simp [β, c, l, Fin.sum_univ_three]
+    ring
+  have hh := hbound (2 * H₀) (by linarith) β
+    (fun i ↦ logCoefficient_integer_linearPolynomial (c i) _ (by linarith) (hc i)) hβ
+  rw [hl] at hh
+  let w := a ^ m / b ^ n
+  have hlow : (1 / 2 : ℝ) / 2 ^ d / H₀ ^ (d + 1) ≤ (1 / 2) * (1 / (2 * H₀) ^ d) := calc
+    _ ≤ (1 / 2 : ℝ) / 2 ^ d / H₀ ^ d := by gcongr; omega
+    _ = _ := by rw [mul_pow]; ring
+  change (1 / 2 : ℝ) / 2 ^ d / H₀ ^ (d + 1) ≤ ‖w - 1‖
+  apply hlow.trans
+  by_cases hnear : ‖w - 1‖ ≤ 1 / 2
+  · have hc := Complex.norm_log_one_add_half_le_self hnear
+    rw [show 1 + (w - 1) = w by ring] at hc
+    change 1 / (2 * H₀) ^ d ≤ ‖Complex.log w‖ at hh
+    linarith [norm_nonneg (w - 1)]
+  · have hpow : (1 : ℝ) ≤ (2 * H₀) ^ d := one_le_pow₀ (by linarith)
+    have hsmall : 1 / (2 * H₀) ^ d ≤ (1 : ℝ) := (div_le_one₀ (by positivity)).mpr hpow
+    linarith
+
+/-- For independent phases, an inverse-polynomial chord estimate is
+equivalent to an inverse-polynomial lower bound on every integral angular
+form, including odd coefficients of π. The bound is uniform in the
+winding integer. Squaring the phases removes its parity. -/
+theorem circle_powerSeparation_iff_argumentForms (a b : ℂ) (ha : ‖a‖ = 1) (hb : ‖b‖ = 1)
+    (hind : ∀ m n : ℤ, a ^ m = b ^ n → m = 0 ∧ n = 0) :
+    (∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ, a ^ m / b ^ n ≠ 1 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤ ‖a ^ m / b ^ n - 1‖) ↔
+    (∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n k : ℤ, m ≠ 0 ∨ n ≠ 0 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤
+        |(m : ℝ) * a.arg - (n : ℝ) * b.arg - (k : ℝ) * Real.pi|) := by
+  have ha₀ := norm_ne_zero_iff.mp (ha.trans_ne one_ne_zero)
+  have hb₀ := norm_ne_zero_iff.mp (hb.trans_ne one_ne_zero)
+  have hlog {w : ℂ} (hw : ‖w‖ = 1) : Complex.log w = Complex.I * (w.arg : ℂ) := by
+    simp [Complex.log, hw, mul_comm]
+  constructor
+  · rintro ⟨C, hC, d, hd, hsep⟩
+    refine ⟨C / (2 * 2 ^ d), by positivity, d, hd, ?_⟩
+    intro m n k hmn
+    let x : ℝ := (m : ℝ) * a.arg - (n : ℝ) * b.arg - (k : ℝ) * Real.pi
+    have hne : a ^ (2 * m) / b ^ (2 * n) ≠ 1 := by
+      intro h
+      have h' := hind _ _ ((div_eq_one_iff_eq (zpow_ne_zero (2 * n) hb₀)).mp h)
+      omega
+    have hE : Complex.exp (Complex.I * ((2 * x : ℝ) : ℂ)) =
+        a ^ (2 * m) / b ^ (2 * n) := by
+      rw [show Complex.I * ((2 * x : ℝ) : ℂ) =
+        (((2 * m : ℤ) : ℂ) * Complex.log a - ((2 * n : ℤ) : ℂ) * Complex.log b) -
+          (k : ℂ) * (2 * Real.pi * Complex.I) by
+        rw [hlog ha, hlog hb]; dsimp [x]; push_cast; ring]
+      simp only [Complex.exp_sub, Complex.exp_int_mul, Complex.exp_log ha₀, Complex.exp_log hb₀,
+        Complex.exp_two_pi_mul_I, one_zpow, div_one]
+    have hupper := Real.norm_exp_I_mul_ofReal_sub_one_le (x := 2 * x)
+    rw [hE, Real.norm_eq_abs, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at hupper
+    have hlow := (hsep (2 * m) (2 * n) hne).trans hupper
+    let M : ℝ := 1 + |(m : ℝ)| + |(n : ℝ)|
+    have hM : 0 < M := by dsimp [M]; positivity
+    have hh : 1 + |((2 * m : ℤ) : ℝ)| + |((2 * n : ℤ) : ℝ)| ≤ 2 * M := by
+      simp [M, abs_mul]; linarith
+    have hbound : C / (2 * M) ^ d ≤ 2 * |x| := (div_le_div_of_nonneg_left hC.le (by positivity)
+      (pow_le_pow_left₀ (by positivity) hh d)).trans hlow
+    change C / (2 * 2 ^ d) / M ^ d ≤ |x|
+    calc
+      _ = (C / (2 * M) ^ d) / 2 := by rw [mul_pow]; ring
+      _ ≤ _ := by linarith
+  · rintro ⟨C, hC, d, hd, hsep⟩
+    refine ⟨(2 / Real.pi) * C, by positivity, d, hd, ?_⟩
+    intro m n hne
+    have hmn : m ≠ 0 ∨ n ≠ 0 := by by_contra! h; simp [h] at hne
+    obtain ⟨k, -, hwind⟩ := powerQuotient_log_winding ha₀ hb₀ m n
+    have hh := hsep m n (2 * k) hmn
+    have heq : Complex.log (a ^ m / b ^ n) = Complex.I *
+        (((m : ℝ) * a.arg - (n : ℝ) * b.arg - ((2 * k : ℤ) : ℝ) * Real.pi : ℝ) : ℂ) := by
+      rw [← hwind, hlog ha, hlog hb, Complex.log_neg_one]; push_cast; ring
+    have hn := congrArg norm heq
+    simp only [norm_mul, Complex.norm_I, one_mul, Complex.norm_real, Real.norm_eq_abs] at hn
+    rw [← hn] at hh
+    have hw : ‖a ^ m / b ^ n‖ = 1 := by simp [norm_zpow, ha, hb]
+    rw [mul_div_assoc]
+    exact (mul_le_mul_of_nonneg_left hh (by positivity)).trans
+      ((norm_log_le_chord hw).trans_eq (norm_sub_rev _ _))
+
+/-- The degree-one independent Baker–Feldman bound also implies the full fixed
+three-logarithm estimate for arbitrary nonzero algebraic bases. The radial/angular
+reduction supplies the multiplicatively dependent cases. -/
+theorem fixedThreeLogs_of_bakerFeldman_independent (hcore : BakerFeldmanIndependentThree)
+    (a b : ℂ) (ha : IsAlgebraic ℚ a) (hb : IsAlgebraic ℚ b) (ha₀ : a ≠ 0) (hb₀ : b ≠ 0) :
+    ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n k : ℤ,
+      (m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b -
+          (2 * (k : ℂ)) * Complex.log (-1) ≠ 0 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)| + |(k : ℝ)|) ^ d ≤
+        ‖(m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b -
+          (2 * (k : ℂ)) * Complex.log (-1)‖ := by
+  apply LogarithmicForm.fixed_three_of_powerSeparation ?_ ?_ a b ha hb ha₀ hb₀
+  · intro p q hp hq hpA hqA hind
+    apply powerSeparation_of_bakerFeldman_independent hcore _ _ hpA hqA
+      (Complex.ofReal_ne_zero.mpr hp.ne') (Complex.ofReal_ne_zero.mpr hq.ne')
+    intro m n he
+    exact hind m n (by exact_mod_cast he)
+  · intro u v huA hvA hu hv
+    exact powerSeparation_of_bakerFeldman_independent hcore u v huA hvA
+      (norm_ne_zero_iff.mp (hu.trans_ne one_ne_zero)) (norm_ne_zero_iff.mp (hv.trans_ne one_ne_zero))
+
+/-- The independent Baker–Feldman bound in rank three and coefficient degree one, proved:
+`Baker.bakerFeldmanIndependentThree_of_bakerCore` (the port of `BAKER_LOWER_BOUND_INDEPENDENT`
+of HOL Light) applied to `Baker.bakerCoreExists` (the port of `BAKER_CORE_EXISTS`). -/
+theorem bakerFeldmanIndependentThree : BakerFeldmanIndependentThree :=
+  Baker.bakerFeldmanIndependentThree_of_bakerCore Baker.bakerCoreExists
+
+/-- The positive-real input outside the radicals of Laurent monomials in two integer
+generators. On rational bases the excluded class is recognized by `twoIntegerRadicalsTest`.
+Proved from the independent Baker–Feldman bound `bakerFeldmanIndependentThree`, applied to the
+two bases as complex numbers; the hypothesis `hout` is not used. -/
+private theorem algebraic_logRatio_not_liouville_outside_twoIntegerRadicals (p q : ℝ)
+    (hp : 0<p) (hq : 0<q) (hpA : IsAlgebraic ℚ p) (hqA : IsAlgebraic ℚ q)
+    (hind : ∀ m n : ℤ, p^m=q^n → m=0 ∧ n=0) (_hout : ¬ GeneratedByTwoIntegerRadicals p q) :
+    ¬ Liouville (Real.log p/Real.log q) := by
+  have hq1 : q ≠ 1 := by
+    intro h1
+    have := (hind 0 1 (by simp [h1])).2
+    omega
+  apply (positive_powerSeparation_iff_not_liouville p q hp hq hq1).mp
+  obtain ⟨C, hC, d, hd, h⟩ := powerSeparation_of_bakerFeldman_independent
+    bakerFeldmanIndependentThree (p : ℂ) (q : ℂ) (hpA.algebraMap (A := ℂ))
+    (hqA.algebraMap (A := ℂ)) (Complex.ofReal_ne_zero.mpr hp.ne')
+    (Complex.ofReal_ne_zero.mpr hq.ne') (fun m n he ↦ hind m n (by exact_mod_cast he))
+  refine ⟨C, hC, d, hd, fun m n hne ↦ ?_⟩
+  have e : (p : ℂ) ^ m / (q : ℂ) ^ n - 1 = ((p ^ m / q ^ n - 1 : ℝ) : ℂ) := by push_cast; ring
+  have := h m n (by rw [ne_eq, ← sub_eq_zero, e, Complex.ofReal_eq_zero, sub_eq_zero]; exact hne)
+  rwa [e, Complex.norm_real, Real.norm_eq_abs] at this
+
+/-- For independent positive algebraic bases outside the separate natural-power
+case, finite irrationality measure follows from the integer input on a common
+two-generator Laurent-radical group and the residual outside those groups. -/
+private theorem algebraic_logRatio_not_liouville_without_natural_powers (p q : ℝ)
+    (hp : 0 < p) (hq : 0 < q) (hpA : IsAlgebraic ℚ p) (hqA : IsAlgebraic ℚ q)
+    (hind : ∀ m n : ℤ, p ^ m = q ^ n → m = 0 ∧ n = 0)
+    (houtside : ¬ ∃ (P Q : ℕ) (r s : ℤ), 1 < P ∧ 1 < Q ∧ r ≠ 0 ∧ s ≠ 0 ∧
+      p ^ r = (P : ℝ) ∧ q ^ s = (Q : ℝ)) :
+    ¬ Liouville (Real.log p / Real.log q) := by
+  by_cases hspan : GeneratedByTwoIntegerRadicals p q
+  · have hq1 : q ≠ 1 := by
+      intro h1
+      have he := (hind 0 1 (by simp [h1])).2
+      omega
+    exact (positive_powerSeparation_iff_not_liouville p q hp hq hq1).mp
+      (positive_powerSeparation_of_twoIntegerRadicals hp hq hspan)
+  · exact algebraic_logRatio_not_liouville_outside_twoIntegerRadicals p q hp hq hpA hqA hind hspan
+
+/-- The multiplicatively independent, positive-real two-logarithm case of Baker and
+Wüstholz, *Logarithmic forms and group varieties*, J. reine angew. Math. 442 (1993), 19–62.
+For two fixed positive algebraic numbers, nonidentity power quotients stay an
+inverse-polynomial distance from one. The integer two-logarithm input handles pairs with
+integral powers that are natural numbers greater than one; the rest is finite irrationality
+measure for the real logarithm ratio, which is proved from `bakerFeldmanIndependentThree`. -/
+private theorem positive_independent_power_separation (p q : ℝ) (hp : 0 < p) (hq : 0 < q)
+    (hpA : IsAlgebraic ℚ p) (hqA : IsAlgebraic ℚ q)
+    (hind : ∀ m n : ℤ, p ^ m = q ^ n → m = 0 ∧ n = 0) :
+    ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ, p ^ m / q ^ n ≠ 1 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤ |p ^ m / q ^ n - 1| := by
+  by_cases hnat : ∃ (P Q : ℕ) (r s : ℤ), 1 < P ∧ 1 < Q ∧ r ≠ 0 ∧ s ≠ 0 ∧
+      p ^ r = (P : ℝ) ∧ q ^ s = (Q : ℝ)
+  · obtain ⟨P, Q, r, s, hP, hQ, hr, hs, heP, heQ⟩ := hnat
+    exact positive_powerSeparation_of_natural_powers hp hq P Q hP hQ r s hr hs heP heQ
+  · have hq' : q ≠ 1 := by
+      intro hq1
+      have h := hind 0 1 (by simp [hq1])
+      omega
+    exact (positive_powerSeparation_iff_not_liouville p q hp hq hq').mpr
+      (algebraic_logRatio_not_liouville_without_natural_powers p q hp hq hpA hqA hind hnat)
+
+/-- For two multiplicatively independent algebraic numbers on the unit circle, each
+nonidentity power quotient has an inverse-polynomial distance from one. This is the
+unit-circle consequence of Baker and Wüstholz, *Logarithmic forms and group varieties*,
+J. reine angew. Math. 442 (1993), 19–62, applied to the principal logarithms of the two
+phases and of `-1`. The distance here is the ordinary complex chord length. Proved from the
+independent Baker–Feldman bound `bakerFeldmanIndependentThree`. -/
+private theorem circle_independent_power_separation (a b : ℂ)
+    (haA : IsAlgebraic ℚ a) (hbA : IsAlgebraic ℚ b) (ha : ‖a‖ = 1) (hb : ‖b‖ = 1)
+    (hind : ∀ m n : ℤ, a ^ m = b ^ n → m = 0 ∧ n = 0) :
+    ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ, a ^ m / b ^ n ≠ 1 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤ ‖a ^ m / b ^ n - 1‖ :=
+  powerSeparation_of_bakerFeldman_independent bakerFeldmanIndependentThree a b haA hbA
+    (norm_ne_zero_iff.mp (ha.trans_ne one_ne_zero)) (norm_ne_zero_iff.mp (hb.trans_ne one_ne_zero))
+    hind
+
+end LogarithmicForm
+
+/-- Baker–Wüstholz for three fixed complex logarithms, including the principal logarithm of
+`-1`. See A. Baker and G. Wüstholz, *Logarithmic forms and group varieties*, J. reine angew.
+Math. 442 (1993), 19–62, doi:10.1515/crll.1993.442.19, and G. Wüstholz, *One Century of
+Logarithmic Forms*, §3, pp. 5–6. Proved here from
+`LogarithmicForm.positive_independent_power_separation` and
+`LogarithmicForm.circle_independent_power_separation`, which are its cases of two
+multiplicatively independent bases, both positive or both on the unit circle (#7513).
+The constants depend on the fixed numbers. The reduction uses the radial and angular power
+quotients, and separates multiplicatively dependent pairs on each one-dimensional group. -/
+private theorem bakerWustholz_fixedThreeLogs (a b : ℂ) (ha : IsAlgebraic ℚ a)
+    (hb : IsAlgebraic ℚ b) (ha₀ : a ≠ 0) (hb₀ : b ≠ 0) :
+    ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n k : ℤ,
+      (m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b -
+          (2 * (k : ℂ)) * Complex.log (-1) ≠ 0 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)| + |(k : ℝ)|) ^ d ≤
+        ‖(m : ℂ) * Complex.log a - (n : ℂ) * Complex.log b -
+          (2 * (k : ℂ)) * Complex.log (-1)‖ := by
+  apply LogarithmicForm.fixed_three_of_powerSeparation ?_
+    LogarithmicForm.circle_independent_power_separation a b ha hb ha₀ hb₀
+  intro p q hp hq hpA hqA hind
+  have alg (r : ℝ) (h : IsAlgebraic ℚ (r : ℂ)) : IsAlgebraic ℚ r :=
+    (isAlgebraic_algHom_iff (IsScalarTower.toAlgHom ℚ ℝ ℂ) Complex.ofReal_injective).mp h
+  obtain ⟨c, hc, d, hd, h⟩ := LogarithmicForm.positive_independent_power_separation
+    p q hp hq (alg p hpA) (alg q hqA) hind
+  refine ⟨c, hc, d, hd, fun m n hn ↦ ?_⟩
+  have he : p ^ m / q ^ n ≠ 1 := fun h0 ↦ hn (by exact_mod_cast h0)
+  rw [← Complex.ofReal_zpow, ← Complex.ofReal_zpow, ← Complex.ofReal_div,
+    ← Complex.ofReal_one, ← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs]
+  exact h m n he
+
+/-- The unit-circle input alone controls the chord of the mixed product. -/
+private theorem polynomialMixedChordBound (a b : ℂ) (ha : ‖a‖ = 1) (hb : ‖b‖ = 1)
+    (haAlg : IsAlgebraic ℚ a) (hbAlg : IsAlgebraic ℚ b) :
+    ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ, a ^ m * b ^ (-n) ≠ 1 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤ ‖1 - a ^ m * b ^ (-n)‖ := by
+  obtain ⟨C, hC, d, hd, h⟩ := LogarithmicForm.circle_powerSeparation_of_independent
+    LogarithmicForm.circle_independent_power_separation a b haAlg hbAlg ha hb
+  refine ⟨C, hC, d, hd, fun m n hne ↦ ?_⟩
+  rw [zpow_neg, ← div_eq_mul_inv, norm_sub_rev]
+  exact h m n (by simpa only [zpow_neg, div_eq_mul_inv] using hne)
+
+/-- On the primary pole lattice the two secondary chords satisfy a mixed inverse-polynomial
+lower bound. The common rotation cancels in the middle expression. -/
+theorem quarticBenchmark_twoPlaceBound :
+    ∃ C > (0 : ℝ), ∃ d : ℕ, 0 < d ∧ ∀ m n : ℤ, m ≠ 0 ∨ n ≠ 0 →
+      C / (1 + |(m : ℝ)| + |(n : ℝ)|) ^ d ≤
+        ‖1 - quarticPhasePlus ^ m * quarticPhaseMinus ^ (-n)‖ ∧
+      ‖1 - quarticPhasePlus ^ m * quarticPhaseMinus ^ (-n)‖ ≤
+        |(m : ℝ)| * ‖1 - quarticPoleValue quarticPhasePlus n‖ +
+        |(n : ℝ)| * ‖1 - quarticPoleValue quarticPhaseMinus m‖ := by
+  obtain ⟨C, hC, d, hd, hbound⟩ := polynomialMixedChordBound _ _
+    norm_quarticPhasePlus norm_quarticPhaseMinus algebraic_quarticPhasePlus algebraic_quarticPhaseMinus
+  refine ⟨C, hC, d, hd, fun m n hmn ↦ ⟨hbound m n ?_, ?_⟩⟩
+  · intro he
+    obtain ⟨hm, hn⟩ := quarticPhases_independent m (-n) he
+    exact hmn.elim (fun h ↦ h hm) (fun h ↦ h (neg_eq_zero.mp hn))
+  · exact mixedChordBound _ _ _ norm_quarticPhasePlus norm_quarticPhaseMinus
+      (Circle.norm_coe quarticRotation) m n
+
+/-! ## Orbital indices from local Euler profiles -/
+
+section OrbitalIndices
+
+open IsDedekindDomain
+
+variable {F : Type*} [Field F] [NumberField F]
+variable {T : Finset (IsDedekindDomain.HeightOneSpectrum (𝓞 F))}
+
+local notation "J" => SIdeleQuotient F T
+local notation "m" => sIdeleQuotientNorm F T
+set_option quotPrecheck false in
+local notation "shift" => quasiCharacterNormTwist m (isProperMap_sIdeleQuotientNorm F T).continuous
+set_option quotPrecheck false in
+local notation "E(" v ", " c ")" => finiteLocalEulerFactor (v).val (sLocalFiniteRestriction v c)
+
+private theorem orbital_finiteRestriction_shift (v : T) (c : QuasiCharacter J) (s : ℂ)
+    (x : (v.val.adicCompletion F)ˣ) :
+    sLocalFiniteRestriction v (shift c s) x = sLocalFiniteRestriction v c x * (‖x.val‖ : ℂ) ^ s := by
+  obtain ⟨g, hg⟩ : ∃ g : J, ∀ d : QuasiCharacter J, sLocalFiniteRestriction v d x = d g :=
+    ⟨_, fun _ ↦ rfl⟩
+  have h := sLocalFiniteRestriction_norm v x
+  rw [hg] at h
+  change ((1 : PontryaginDual J) g : ℂ) * _ ^ (1 : ℂ) = _ at h
+  simp only [PontryaginDual.one_apply, Circle.coe_one, Complex.cpow_one, one_mul] at h
+  rw [hg, hg]
+  exact congrArg (fun t : ℂ ↦ c g * t ^ s) h
+
+/-- At an unramified finite place, the Euler factor along the norm chart is determined by
+the phase on any local element of reciprocal residue norm. -/
+theorem orbital_localEulerProfile (v : T) (c : QuasiCharacter J)
+    (p : (v.val.adicCompletion F)ˣ) (hp : ‖p.val‖ = (v.val.asIdeal.absNorm : ℝ)⁻¹)
+    (a : ℂ) (ha : sLocalFiniteRestriction v c p = a)
+    (hunit : ∀ u : (v.val.adicCompletion F)ˣ, ‖u.val‖ = 1 → sLocalFiniteRestriction v c u = 1)
+    (s : ℂ) :
+    finiteLocalEulerFactor v.val (sLocalFiniteRestriction v (shift c s)) =
+      (1 - a * Complex.exp (-(Real.log (v.val.asIdeal.absNorm : ℝ) : ℂ) * s))⁻¹ := by
+  classical
+  let ι := Units.map (v.val.adicCompletionIntegers F).subtype.toMonoidHom
+  have hunram : ∀ u : (v.val.adicCompletionIntegers F)ˣ,
+      sLocalFiniteRestriction v (shift c s) (ι u) = 1 := by
+    intro u
+    have hn : ‖(ι u).val‖ = 1 := Valued.toNormedField.norm_eq_one_iff.mpr
+      ((HeightOneSpectrum.adicCompletionIntegers.mem_units_iff_valued_eq_one (a := ι u)).mp
+        ⟨u.val.property, u.inv.property⟩)
+    rw [orbital_finiteRestriction_shift, hunit _ hn, hn, Complex.ofReal_one,
+      Complex.one_cpow, mul_one]
+  rw [finiteLocalEulerFactor, ite_eq_left hunram]
+  let hπ := (Valued.v : Valuation (v.val.adicCompletion F)
+    (WithZero (Multiplicative ℤ))).exists_isUniformizer_of_isCyclic_of_nontrivial
+  let π : (v.val.adicCompletion F)ˣ := Units.mk0 hπ.choose hπ.choose_spec.ne_zero
+  have hπn : ‖π.val‖ = (v.val.asIdeal.absNorm : ℝ)⁻¹ :=
+    norm_uniformizer_adicCompletion v.val _ hπ.choose_spec
+  have hquot : ‖(π / p).val‖ = 1 := by
+    rw [Units.val_div_eq_div_val, norm_div, hπn, ← hp, div_self (norm_ne_zero_iff.mpr p.ne_zero)]
+  have hπa : sLocalFiniteRestriction v c π = a := by
+    calc
+      _ = sLocalFiniteRestriction v c (π / p * p) := by rw [div_mul_cancel]
+      _ = _ := by rw [map_mul, hunit _ hquot, ha, one_mul]
+  change (1 - sLocalFiniteRestriction v (shift c s) π)⁻¹ = _
+  rw [orbital_finiteRestriction_shift, hπa,
+    Complex.cpow_def_of_ne_zero (Complex.ofReal_ne_zero.mpr (norm_ne_zero_iff.mpr π.ne_zero)),
+    ← Complex.ofReal_log (norm_nonneg _), hπn, Real.log_inv, Complex.ofReal_neg]
+
+/-- Restriction to a retained finite coordinate commutes with passage to the S-local quotient. -/
+theorem orbital_finiteRestriction_sIdeleRestriction (c : unramifiedOutside F T) (v : T)
+    (x : (v.val.adicCompletion F)ˣ) :
+    sLocalFiniteRestriction v (sIdeleRestriction F T c) x =
+      finitePlaceRestriction F v.val c.val x := by
+  classical
+  let i : (SAdeleRing F T)ˣ := (ContinuousMulEquiv.prodUnits
+    (InfiniteAdeleRing F) ((w : T) → w.val.adicCompletion F)).symm
+    (1, (ContinuousMulEquiv.piUnits (M := fun w : T ↦ w.val.adicCompletion F)).symm
+      (@Pi.mulSingle _ _ _ (Classical.decEq _) v x))
+  change sIdeleRestriction F T c (QuotientGroup.mk i) =
+    c.val (IdeleClassGroup.ofAdicCompletion (𝓞 F) F v.val x)
+  rw [sIdeleRestriction_mk]
+  change c.val (QuotientGroup.mk (sIdeleInsertion F T i)) =
+    c.val (QuotientGroup.mk (IdeleGroup.ofAdicCompletion (𝓞 F) F v.val x))
+  congr 2
+  apply Units.ext
+  refine Prod.ext ((sIdeleInsertion_apply F T i).1.trans rfl) ?_
+  apply RestrictedProduct.ext
+  intro u
+  by_cases hu : u ∈ T
+  · refine Eq.trans ((sIdeleInsertion_apply F T i).2.1 ⟨u, hu⟩) ?_
+    change (@Pi.mulSingle T (fun w : T ↦ (w.val.adicCompletion F)ˣ)
+      _ (Classical.decEq _) v x ⟨u, hu⟩).val =
+      FiniteAdeleRing.ofAdicCompletion F v.val x.val u
+    refine Eq.trans ?_ (FiniteAdeleRing.ofAdicCompletion_apply_coe F v.val x.val u).symm
+    by_cases h : u = v.val
+    · subst u
+      change (@Pi.mulSingle T (fun w : T ↦ (w.val.adicCompletion F)ˣ)
+        _ (Classical.decEq _) v x v).val = _
+      have hl := @Pi.mulSingle_eq_same T (fun w : T ↦ (w.val.adicCompletion F)ˣ)
+        _ (Classical.decEq _) v x
+      have hr := @Pi.mulSingle_eq_same (HeightOneSpectrum (𝓞 F))
+        (fun w ↦ w.adicCompletion F) _ (Classical.decEq _) v.val x.val
+      exact (congrArg Units.val hl).trans hr.symm
+    · have hne : (⟨u, hu⟩ : T) ≠ v := fun e ↦ h (congrArg Subtype.val e)
+      have hleft := @Pi.mulSingle_eq_of_ne T (fun w : T ↦ (w.val.adicCompletion F)ˣ)
+        _ (Classical.decEq _) v ⟨u, hu⟩ hne x
+      rw [hleft, Pi.mulSingle_eq_of_ne h, Units.val_one]
+  · refine Eq.trans ((sIdeleInsertion_apply F T i).2.2 u hu) ?_
+    have hne : u ≠ v.val := by
+      intro h
+      exact hu (h.symm ▸ v.property)
+    exact ((FiniteAdeleRing.ofAdicCompletion_apply_coe F v.val x.val u).trans
+      (Pi.mulSingle_eq_of_ne hne _)).symm
+
+private theorem quarticOrbital_twist_add (c : QuasiCharacter J) (s z : ℂ) :
+    shift (shift c s) z = shift c (s + z) := by
+  ext1 g
+  let q : ℂ := (((m g).val : ℝ) : ℂ)
+  have hq : q ≠ 0 := Complex.ofReal_ne_zero.mpr (NNReal.coe_ne_zero.mpr (m g).ne_zero)
+  change c g * q ^ s * q ^ z = c g * q ^ (s + z)
+  rw [Complex.cpow_add _ _ hq, mul_assoc]
+
+private theorem quarticOrbital_mem_pole (c : QuasiCharacter J) (w : T) (L : ℂ) (hL : L ≠ 0)
+    (s : ℂ) (hs : Complex.exp (-L * s) = 1)
+    (hE : ∀ z, E(w, shift c z) = (1 - Complex.exp (-L * z))⁻¹) :
+    w ∈ sLocalFinitePolePlaces (shift c s) := by
+  classical
+  simp only [sLocalFinitePolePlaces, Finset.mem_filter, Finset.mem_univ, true_and]
+  change meromorphicOrderAt (fun z ↦ E(w, shift (shift c s) z)) 0 < 0
+  have he : (fun z ↦ E(w, shift (shift c s) z)) =
+      fun z ↦ (1 - Complex.exp (-L * z))⁻¹ := by
+    funext z
+    rw [quarticOrbital_twist_add, hE, mul_add, Complex.exp_add, hs, one_mul]
+  rw [he]
+  let A (z : ℂ) := 1 - Complex.exp (-L * z)
+  have hA : AnalyticAt ℂ A 0 := by dsimp only [A]; fun_prop
+  have hd : HasDerivAt A L 0 := by
+    have hx := ((hasDerivAt_id (0 : ℂ)).const_mul (-L)).cexp
+    simpa [A] using hx.const_sub (1 : ℂ)
+  have hord : analyticOrderAt A 0 = (1 : ℕ∞) := by
+    apply (analyticOrderAt_eq_nat_iff_iteratedDeriv_eq_zero hA (n := 1)).mpr
+    refine ⟨fun k hk ↦ ?_, ?_⟩
+    · have : k = 0 := by omega
+      simp [this, A]
+    · simpa [iteratedDeriv_one, hd.deriv] using hL
+  have hm : meromorphicOrderAt A 0 = 1 := by
+    simpa [hord] using hA.meromorphicOrderAt_eq
+  change meromorphicOrderAt A⁻¹ 0 < 0
+  rw [meromorphicOrderAt_inv, hm]
+  exact WithTop.coe_lt_coe.mpr (by decide : (-1 : ℤ) < 0)
+
+/-- Two primary Euler profiles give offset-one orbital indices. A norm section on which the
+base character is trivial reads off their prescribed heights, and the outside Euler profile
+is retained at those indices. -/
+theorem orbitalIndices_of_localEulerProfiles
+    (P : Finset (IsDedekindDomain.HeightOneSpectrum (𝓞 F))) (c : QuasiCharacter J)
+    (χ : PontryaginDual (m).ker)
+    (hc : normOneRestriction m c =
+      (⟨Circle.coeHom, continuous_subtype_val⟩ : Circle →ₜ* ℂ).comp χ)
+    (τ : ℝ≥0ˣ →ₜ* J) (hτ : Function.RightInverse τ m) (hcτ : ∀ x, c (τ x) = 1)
+    (w₁ w₂ v : T) (hw₁ : w₁.val ∈ P) (hw₂ : w₂.val ∈ P) (hw : w₁ ≠ w₂)
+    (s : ℤ → ℂ) (L Q a : ℂ) (hL : L ≠ 0) (hs : ∀ n, Complex.exp (-L * s n) = 1)
+    (hPrimary : ∀ w ∈ ({w₁, w₂} : Set T), ∀ z,
+      E(w, shift c z) = (1 - Complex.exp (-L * z))⁻¹)
+    (hOutside : ∀ z, E(v, shift c z) = (1 - a * Complex.exp (-Q * z))⁻¹) :
+    ∃ j : ℤ → SLocalOrbitalIndex (S := T) P χ, ∀ n,
+      (j n).val.2 = 1 ∧
+      w₁ ∈ sLocalFinitePolePlaces (j n).val.1 ∧ w₂ ∈ sLocalFinitePolePlaces (j n).val.1 ∧
+      (existsUnique_complexPower ((j n).val.1.comp τ)).exists.choose = s n ∧
+      E(v, (j n).val.1) = (1 - a * Complex.exp (-Q * s n))⁻¹ := by
+  classical
+  have hcomponent (z : ℂ) : normOneRestriction m (shift c z) = normOneRestriction m c := by
+    ext1 g
+    change c g.val * (((m g.val).val : ℝ) : ℂ) ^ z = c g.val
+    rw [MonoidHom.mem_ker.mp g.property, Units.val_one, NNReal.coe_one, Complex.ofReal_one,
+      Complex.one_cpow, mul_one]
+  have h₁ (n : ℤ) : w₁ ∈ sLocalFinitePolePlaces (shift c (s n)) :=
+    quarticOrbital_mem_pole c w₁ L hL (s n) (hs n) (hPrimary w₁ (by simp))
+  have h₂ (n : ℤ) : w₂ ∈ sLocalFinitePolePlaces (shift c (s n)) :=
+    quarticOrbital_mem_pole c w₂ L hL (s n) (hs n) (hPrimary w₂ (by simp))
+  have hmul (n : ℤ) : 1 < sLocalFinitePoleMultiplicity P (shift c (s n)) :=
+    Finset.one_lt_card.mpr
+      ⟨w₁, Finset.mem_filter.mpr ⟨h₁ n, hw₁⟩, w₂, Finset.mem_filter.mpr ⟨h₂ n, hw₂⟩, hw⟩
+  refine ⟨fun n ↦ ⟨(shift c (s n), 1), (hcomponent _).trans hc, hmul n⟩,
+    fun n ↦ ⟨rfl, h₁ n, h₂ n, ?_, hOutside (s n)⟩⟩
+  let X := (shift c (s n)).comp τ
+  apply (existsUnique_complexPower X).unique (existsUnique_complexPower X).exists.choose_spec
+  intro x
+  change c (τ x) * (((m (τ x)).val : ℝ) : ℂ) ^ s n = ((x.val : ℝ) : ℂ) ^ s n
+  rw [hcτ, hτ, one_mul]
+
+/-- Unbounded Euler values on a sequence of repeated poles force both unbounded Euler values
+and infinitely many distinct centers in the section's eligible orbital set. -/
+theorem orbitalEligible_infinite_and_unbounded
+    {P : Finset (IsDedekindDomain.HeightOneSpectrum (𝓞 F))} {χ : PontryaginDual (m).ker}
+    (v w : T) (j : ℤ → SLocalOrbitalIndex (S := T) P χ) (e : ℤ → ℝ)
+    (hj : ∀ n, (j n).val.2 ≠ 0 ∧ w ∈ sLocalFinitePolePlaces (j n).val.1 ∧
+      ‖E(v, (j n).val.1)‖ = e n)
+    (he : ¬ BddAbove (e '' {n | 1 < e n})) :
+    let A := {k : SLocalOrbitalIndex (S := T) P χ |
+      k.val.2 ≠ 0 ∧ w ∈ sLocalFinitePolePlaces k.val.1 ∧ 1 < ‖E(v, k.val.1)‖}
+    ((fun k ↦ k.val.1) '' A).Infinite ∧ ¬ BddAbove ((fun k ↦ ‖E(v, k.val.1)‖) '' A) := by
+  dsimp only
+  let A := {k : SLocalOrbitalIndex (S := T) P χ |
+    k.val.2 ≠ 0 ∧ w ∈ sLocalFinitePolePlaces k.val.1 ∧ 1 < ‖E(v, k.val.1)‖}
+  let c (k : SLocalOrbitalIndex (S := T) P χ) := k.val.1
+  let M (d : QuasiCharacter J) := ‖E(v, d)‖
+  change (c '' A).Infinite ∧ ¬ BddAbove ((M ∘ c) '' A)
+  have hsub : e '' {n | 1 < e n} ⊆ (M ∘ c) '' A := by
+    rintro _ ⟨n, hn, rfl⟩
+    obtain ⟨hoff, hpole, hval⟩ := hj n
+    refine ⟨j n, ⟨hoff, hpole, ?_⟩, hval⟩
+    rwa [hval]
+  have hA : ¬ BddAbove ((M ∘ c) '' A) := fun h ↦ he (h.mono hsub)
+  refine ⟨fun h ↦ hA ?_, hA⟩
+  exact (Set.image_image M c A) ▸ (h.image M).bddAbove
+
+private theorem orbital_uniformizer_of_euler_profile
+    (v : T) (c : ℤ → QuasiCharacter J) (z : ℤ → ℂ) (hz : ∀ n, z n ≠ 0)
+    (hE : ∀ n, E(v, c n) = (1 - z n)⁻¹) :
+    ∃ u : (v.val.adicCompletion F)ˣ, ‖u.val‖ = (v.val.asIdeal.absNorm : ℝ)⁻¹ ∧
+      ∀ n, sLocalFiniteRestriction v (c n) u = z n := by
+  classical
+  let π := (Valued.v : Valuation (v.val.adicCompletion F)
+    (WithZero (Multiplicative ℤ))).exists_isUniformizer_of_isCyclic_of_nontrivial
+  let u : (v.val.adicCompletion F)ˣ := Units.mk0 π.choose π.choose_spec.ne_zero
+  refine ⟨u, norm_uniformizer_adicCompletion v.val _ π.choose_spec, fun n ↦ ?_⟩
+  have h := hE n
+  unfold finiteLocalEulerFactor at h
+  split at h
+  · change (1 - sLocalFiniteRestriction v (c n) u)⁻¹ = (1 - z n)⁻¹ at h
+    exact sub_right_inj.mp (inv_injective h)
+  · have h' : (1 - z n)⁻¹ = (1 : ℂ)⁻¹ := by simpa only [inv_one] using h.symm
+    exact (hz n (sub_eq_self.mp (inv_injective h'))).elim
+
+/-- A common shift on the section's eligible orbital set would restrict to a common shift
+on every eligible member of the scalar sequence. The Euler profile determines its
+uniformizer values as soon as the prescribed local phases are nonzero. -/
+theorem orbitalEligible_noCommonShift
+    {P : Finset (IsDedekindDomain.HeightOneSpectrum (𝓞 F))} {χ : PontryaginDual (m).ker}
+    (v w : T) (j : ℤ → SLocalOrbitalIndex (S := T) P χ) (τ : ℝ≥0ˣ →ₜ* J)
+    (s z : ℤ → ℂ) (hz : ∀ n, z n ≠ 0)
+    (hj : ∀ n, (j n).val.2 ≠ 0 ∧ w ∈ sLocalFinitePolePlaces (j n).val.1 ∧
+      (existsUnique_complexPower ((j n).val.1.comp τ)).exists.choose = s n ∧
+      E(v, (j n).val.1) = (1 - z n)⁻¹)
+    (hclear : ¬ ∃ σ : ℂ, ∃ N : ℕ, 0 < N ∧ ∀ n, 1 < ‖(1 - z n)⁻¹‖ →
+      Complex.exp (N * (-(Real.log w.val.asIdeal.absNorm : ℂ) * (s n - σ))) = 1 ∧
+      z n ^ N = Complex.exp (N * (-(Real.log v.val.asIdeal.absNorm : ℂ) * (s n - σ)))) :
+    ∃ u : (v.val.adicCompletion F)ˣ, ‖u.val‖ = (v.val.asIdeal.absNorm : ℝ)⁻¹ ∧
+      let A := {k : SLocalOrbitalIndex (S := T) P χ |
+        k.val.2 ≠ 0 ∧ w ∈ sLocalFinitePolePlaces k.val.1 ∧ 1 < ‖E(v, k.val.1)‖}
+      let t (k : SLocalOrbitalIndex (S := T) P χ) :=
+        (existsUnique_complexPower (k.val.1.comp τ)).exists.choose
+      ¬ ∃ σ : ℂ, ∃ N : ℕ, 0 < N ∧ ∀ k ∈ A,
+        Complex.exp (N * (-(Real.log w.val.asIdeal.absNorm : ℂ) * (t k - σ))) = 1 ∧
+        sLocalFiniteRestriction v k.val.1 u ^ N =
+          Complex.exp (N * (-(Real.log v.val.asIdeal.absNorm : ℂ) * (t k - σ))) := by
+  obtain ⟨u, hu, hval⟩ :=
+    orbital_uniformizer_of_euler_profile v (fun n ↦ (j n).val.1) z hz (fun n ↦ (hj n).2.2.2)
+  refine ⟨u, hu, ?_⟩
+  dsimp only
+  rintro ⟨σ, N, hN, hA⟩
+  refine hclear ⟨σ, N, hN, fun n hn ↦ ?_⟩
+  obtain ⟨hoff, hpole, hheight, hE⟩ := hj n
+  have h := hA (j n) ⟨hoff, hpole, by rwa [hE]⟩
+  simpa only [hheight, hval n] using h
+
+/-- Given the four local profiles of the quartic benchmark, one of the two secondary places
+has infinitely many eligible orbital centers, unbounded Euler values, and no common shift. -/
+theorem quarticBenchmark_orbitalExample_of_localEulerProfiles
+    (P : Finset (IsDedekindDomain.HeightOneSpectrum (𝓞 F))) (c : QuasiCharacter J)
+    (χ : PontryaginDual (m).ker)
+    (hc : normOneRestriction m c =
+      (⟨Circle.coeHom, continuous_subtype_val⟩ : Circle →ₜ* ℂ).comp χ)
+    (τ : ℝ≥0ˣ →ₜ* J) (hτ : Function.RightInverse τ m) (hcτ : ∀ x, c (τ x) = 1)
+    (w₁ w₂ vPlus vMinus : T) (hw₁ : w₁.val ∈ P) (hw₂ : w₂.val ∈ P) (hw : w₁ ≠ w₂)
+    (h49 : w₁.val.asIdeal.absNorm = 49)
+    (h17 : ∀ v ∈ ({vPlus, vMinus} : Set T), v.val.asIdeal.absNorm = 17)
+    (hPrimary : ∀ w ∈ ({w₁, w₂} : Set T), ∀ z,
+      E(w, shift c z) = (1 - Complex.exp (-(Real.log 49 : ℂ) * z))⁻¹)
+    (hPlus : ∀ z, E(vPlus, shift c z) =
+      (1 - quarticPhasePlus * Complex.exp (-(Real.log 17 : ℂ) * z))⁻¹)
+    (hMinus : ∀ z, E(vMinus, shift c z) =
+      (1 - quarticPhaseMinus * Complex.exp (-(Real.log 17 : ℂ) * z))⁻¹) :
+    ∃ v ∈ ({vPlus, vMinus} : Set T),
+      let A := {j : SLocalOrbitalIndex (S := T) P χ |
+        j.val.2 ≠ 0 ∧ w₁ ∈ sLocalFinitePolePlaces j.val.1 ∧ 1 < ‖E(v, j.val.1)‖}
+      let t (j : SLocalOrbitalIndex (S := T) P χ) :=
+        (existsUnique_complexPower (j.val.1.comp τ)).exists.choose
+      ((fun j ↦ j.val.1) '' A).Infinite ∧ ¬ BddAbove ((fun j ↦ ‖E(v, j.val.1)‖) '' A) ∧
+      ∃ u : (v.val.adicCompletion F)ˣ, ‖u.val‖ = (v.val.asIdeal.absNorm : ℝ)⁻¹ ∧
+        ¬ ∃ σ : ℂ, ∃ N : ℕ, 0 < N ∧ ∀ j ∈ A,
+          Complex.exp (N * (-(Real.log w₁.val.asIdeal.absNorm : ℂ) * (t j - σ))) = 1 ∧
+          sLocalFiniteRestriction v j.val.1 u ^ N =
+            Complex.exp (N * (-(Real.log v.val.asIdeal.absNorm : ℂ) * (t j - σ))) := by
+  let conclusion (v : T) :=
+    let A := {j : SLocalOrbitalIndex (S := T) P χ |
+      j.val.2 ≠ 0 ∧ w₁ ∈ sLocalFinitePolePlaces j.val.1 ∧ 1 < ‖E(v, j.val.1)‖}
+    let t (j : SLocalOrbitalIndex (S := T) P χ) :=
+      (existsUnique_complexPower (j.val.1.comp τ)).exists.choose
+    ((fun j ↦ j.val.1) '' A).Infinite ∧ ¬ BddAbove ((fun j ↦ ‖E(v, j.val.1)‖) '' A) ∧
+    ∃ u : (v.val.adicCompletion F)ˣ, ‖u.val‖ = (v.val.asIdeal.absNorm : ℝ)⁻¹ ∧
+      ¬ ∃ σ : ℂ, ∃ N : ℕ, 0 < N ∧ ∀ j ∈ A,
+        Complex.exp (N * (-(Real.log w₁.val.asIdeal.absNorm : ℂ) * (t j - σ))) = 1 ∧
+        sLocalFiniteRestriction v j.val.1 u ^ N =
+          Complex.exp (N * (-(Real.log v.val.asIdeal.absNorm : ℂ) * (t j - σ)))
+  have hcheck (v : T) (hv : v ∈ ({vPlus, vMinus} : Set T)) (a : ℂ) (ha : ‖a‖ = 1)
+      (hshift : ¬ QuarticCommonShift a)
+      (hOutside : ∀ z, E(v, shift c z) =
+        (1 - a * Complex.exp (-(Real.log 17 : ℂ) * z))⁻¹) : conclusion v := by
+    obtain ⟨j, hj⟩ := orbitalIndices_of_localEulerProfiles P c χ hc τ hτ hcτ
+      w₁ w₂ v hw₁ hw₂ hw quarticPoleHeight (Real.log 49 : ℂ) (Real.log 17 : ℂ) a
+        quartic_primary_log_ne_zero quartic_pole hPrimary hOutside
+    have hdata (n : ℤ) : (j n).val.2 ≠ 0 ∧ w₁ ∈ sLocalFinitePolePlaces (j n).val.1 ∧
+        (existsUnique_complexPower ((j n).val.1.comp τ)).exists.choose = quarticPoleHeight n ∧
+        E(v, (j n).val.1) = (1 - quarticPoleValue a n)⁻¹ := by
+      obtain ⟨hoff, hw₁, _, ht, hE⟩ := hj n
+      exact ⟨hoff.trans_ne (by decide), hw₁, ht, by rwa [quarticPoleValue_eq]⟩
+    have he := orbitalEligible_infinite_and_unbounded v w₁ j
+      (fun n ↦ ‖(1 - quarticPoleValue a n)⁻¹‖)
+      (fun n ↦ ⟨(hdata n).1, (hdata n).2.1, congrArg norm (hdata n).2.2.2⟩)
+      (quarticEligible_euler_unbounded a ha)
+    have hnz (n : ℤ) : quarticPoleValue a n ≠ 0 := by
+      rw [quarticPoleValue_eq]
+      exact mul_ne_zero (norm_ne_zero_iff.mp (by simp [ha])) (Complex.exp_ne_zero _)
+    have hns := orbitalEligible_noCommonShift v w₁ j τ quarticPoleHeight
+      (quarticPoleValue a) hnz hdata (by
+        simpa only [h49, h17 v hv, Nat.cast_ofNat, QuarticCommonShift, QuarticEligible] using hshift)
+    exact ⟨he.1, he.2, hns⟩
+  rcases quarticBenchmark_noCommonShift with h | h
+  · exact ⟨vPlus, by simp, hcheck vPlus (by simp) _ norm_quarticPhasePlus h hPlus⟩
+  · exact ⟨vMinus, by simp, hcheck vMinus (by simp) _ norm_quarticPhaseMinus h hMinus⟩
+
+end OrbitalIndices
+
+section OrbitalRecord
+
+variable {F : Type*} [Field F] [NumberField F]
+    {T P : Finset (IsDedekindDomain.HeightOneSpectrum (𝓞 F))}
+    {χ : PontryaginDual (sIdeleQuotientNorm F T).ker}
+
+local notation "I" => SLocalOrbitalIndex (S := T) P χ
+set_option quotPrecheck false in
+local notation "E(" v ", " k ")" => finiteLocalEulerFactor (v : T).val
+  (sLocalFiniteRestriction v (k : I).val.1)
+
+/-- A record among section orbital indices is a record on the quartic lattice whenever
+the lattice family supplies its eligible competitors and their uniformizer phases. -/
+theorem quarticSquaredHeightRecord_of_orbitalRecord
+    (v w : T) (τ : ℝ≥0ˣ →ₜ* SIdeleQuotient F T) (u : (v.val.adicCompletion F)ˣ)
+    (j : ℤ → I) (a : ℂ) (n : ℤ)
+    (hj : ∀ m, (j m).val.2 ≠ 0 ∧ w ∈ sLocalFinitePolePlaces (j m).val.1 ∧
+      (existsUnique_complexPower ((j m).val.1.comp τ)).exists.choose = quarticPoleHeight m ∧
+      E(v, j m) = (1 - quarticPoleValue a m)⁻¹ ∧
+      sLocalFiniteRestriction v (j m).val.1 u = quarticPoleValue a m)
+    (hr :
+      let A := {k : I | k.val.2 ≠ 0 ∧ w ∈ sLocalFinitePolePlaces k.val.1 ∧ 1 < ‖E(v, k)‖}
+      let t (k : I) := (existsUnique_complexPower (k.val.1.comp τ)).exists.choose
+      let z (k : I) := sLocalFiniteRestriction v k.val.1 u
+      j n ∈ A ∧ ∀ k ∈ A, k.val.1 ≠ (j n).val.1 →
+        2 + ‖t k‖ ≤ (2 + ‖t (j n)‖)^2 → ‖1 - z (j n)‖ < ‖1 - z k‖) :
+    QuarticSquaredHeightRecord a n := by
+  dsimp only at hr
+  refine ⟨?_, fun m hne hm hle ↦ ?_⟩
+  · have h := hr.1.2.2
+    rwa [(hj n).2.2.2.1] at h
+  · obtain ⟨hoff, hpole, hmHeight, hmEuler, hmPhase⟩ := hj m
+    obtain ⟨_, _, hnHeight, _, hnPhase⟩ := hj n
+    have hdistinct : (j m).val.1 ≠ (j n).val.1 := by
+      intro h
+      apply hne
+      apply quarticPoleHeight_injective
+      rw [← hmHeight, ← hnHeight, h]
+    have h := hr.2 (j m) ⟨hoff, hpole, by rwa [hmEuler]⟩ hdistinct (by
+      simpa only [hmHeight, hnHeight] using hle)
+    simpa only [hmPhase, hnPhase] using h
+
+end OrbitalRecord
+
+/-! ## Realization of the quartic benchmark -/
+
+section QuarticRealization
+
+open IsDedekindDomain
+open scoped Classical in
+private theorem quarticLocalProfile {T : Finset (HeightOneSpectrum (𝓞 F₈))}
+    {w₁ w₂ : InfinitePlace F₈} (E₁ : w₁.Completion →+* ℂ) (E₂ : w₂.Completion →+* ℂ)
+    (c₀ : unramifiedOutside F₈ ∅) (c : unramifiedOutside F₈ T) (hc : c.val = c₀.val)
+    (harch : ∀ u : (integralAdelesOutside F₈ ∅)ˣ,
+      let z₁ := E₁ (u.val.val.1 w₁)
+      let z₂ := E₂ (u.val.val.1 w₂)
+      c₀.val (QuotientGroup.mk (integralIdeleInsertion F₈ ∅ u)) =
+        (z₂ / star z₂) / (z₁ / star z₁) ^ 3)
+    (v : T) (x : 𝓞 F₈) (hx : v.val.asIdeal = Ideal.span {x})
+    (a : ℂ)
+    (ha : quarticAngularRatio (E₁ (algebraMap F₈ _ (x : F₈))) ^ 3 /
+      quarticAngularRatio (E₂ (algebraMap F₈ _ (x : F₈))) = a) (s : ℂ) :
+    finiteLocalEulerFactor v.val (sLocalFiniteRestriction v
+      (quasiCharacterNormTwist (sIdeleQuotientNorm F₈ T)
+        (isProperMap_sIdeleQuotientNorm F₈ T).continuous (sIdeleRestriction F₈ T c) s)) =
+      (1 - a * Complex.exp (-(Real.log (v.val.asIdeal.absNorm : ℝ) : ℂ) * s))⁻¹ := by
+  classical
+  have hx₀ : x ≠ 0 := by
+    intro h
+    exact v.val.ne_bot (by simpa [h] using hx)
+  let z : F₈ˣ := Units.mk0 (x : F₈) (RingOfIntegers.coe_ne_zero_iff.mpr hx₀)
+  let t : (v.val.adicCompletion F₈)ˣ :=
+    Units.map (algebraMap F₈ (v.val.adicCompletion F₈)).toMonoidHom z
+  have ht : Valued.v t.val = v.val.valuation F₈ (z : F₈) :=
+    HeightOneSpectrum.valuedAdicCompletion_eq_valuation' _ _
+  have hval (w : HeightOneSpectrum (𝓞 F₈)) :
+      w.valuation F₈ (z : F₈) = if w = v.val then WithZero.exp (-1 : ℤ) else 1 :=
+    valuation_prime_ideal_generator F₈ v.val x hx w
+  have hπ : Valued.v.IsUniformizer (t : v.val.adicCompletion F₈) := by
+    change Valued.v t.val = _
+    rw [ht, hval, ite_eq_left rfl]
+    exact (congrArg Units.val (Valuation.IsRankOneDiscrete.generator_eq_exp_neg_one_of_surjective
+      (v.val.valuedAdicCompletion_surjective F₈))).symm
+  have hphase := quarticBenchmark_uniformizer_phase E₁ E₂ c₀ harch v.val t z ht
+    (fun w hw ↦ by rw [hval, ite_eq_right hw])
+  have htphase : sLocalFiniteRestriction v (sIdeleRestriction F₈ T c) t = a := by
+    rw [orbital_finiteRestriction_sIdeleRestriction, hc]
+    rw [HeckeCharacter.restrict, MulChar.ofUnitHom_coe] at hphase
+    exact hphase.trans ha
+  have hunit (u : (v.val.adicCompletion F₈)ˣ) (hu : ‖u.val‖ = 1) :
+      sLocalFiniteRestriction v (sIdeleRestriction F₈ T c) u = 1 := by
+    rw [orbital_finiteRestriction_sIdeleRestriction, hc]
+    let R := v.val.adicCompletionIntegers F₈
+    let i := Units.map R.subtype.toMonoidHom
+    have hmem : u ∈ R.toSubmonoid.units :=
+      HeightOneSpectrum.adicCompletionIntegers.mem_units_iff_valued_eq_one.mpr
+        (Valued.toNormedField.norm_eq_one_iff.mp hu)
+    let u' : Rˣ := R.toSubmonoid.unitsEquivUnitsType ⟨u, hmem⟩
+    have hi : i u' = u := rfl
+    rw [← hi]
+    exact (mem_unramifiedOutside_iff F₈ ∅ c₀.val).mp c₀.property v.val (by simp) u'
+  exact orbital_localEulerProfile v _ t (norm_uniformizer_adicCompletion v.val _ hπ) a
+    htphase hunit s
+
+local notation "V₈" => HeightOneSpectrum (𝓞 F₈)
+local notation "Vℚ" => HeightOneSpectrum (𝓞 ℚ)
+local notation "C₁" => MonoidHom.ker (ideleClassNorm F₈)
+
+private def quarticStageProfile {T : Finset V₈}
+    (c : QuasiCharacter (SIdeleQuotient F₈ T)) (v : T) (a : ℂ) : Prop :=
+  ∀ s : ℂ,
+    finiteLocalEulerFactor v.val (sLocalFiniteRestriction v
+      (quasiCharacterNormTwist (sIdeleQuotientNorm F₈ T)
+        (isProperMap_sIdeleQuotientNorm F₈ T).continuous c s)) =
+      (1 - a * Complex.exp (-(Real.log (v.val.asIdeal.absNorm : ℝ) : ℂ) * s))⁻¹
+
+private theorem quarticBenchmark_stageCharacter (T : Finset V₈) :
+    ∃ (ω : PontryaginDual C₁) (hω : NormOneCharacterUnramifiedOutside ω ∅)
+      (c : QuasiCharacter (SIdeleQuotient F₈ T)) (τ : ℝ≥0ˣ →ₜ* SIdeleQuotient F₈ T),
+      let χ := sLocalNormOneCharacter T ω (hω.mono (Finset.empty_subset T))
+      normOneRestriction (sIdeleQuotientNorm F₈ T) c =
+        (⟨Circle.coeHom, continuous_subtype_val⟩ : Circle →ₜ* ℂ).comp χ ∧
+      Function.RightInverse τ (sIdeleQuotientNorm F₈ T) ∧ (∀ t, c (τ t) = 1) ∧
+      ¬ IsOfFinOrder ω ∧
+      ∀ (v : T) (x : 𝓞 F₈), v.val.asIdeal = Ideal.span {x} →
+        quarticStageProfile c v (quarticAngularRatio (quarticEmbeddingOne (x : F₈)) ^ 3 /
+          quarticAngularRatio (quarticEmbeddingThree (x : F₈))) := by
+  obtain ⟨E₁, E₂, c₀, ω, hc₀, hE₁, hE₂, he₁, he₂, _, harch, horder⟩ :=
+    quarticBenchmark_global_character quarticEmbeddingOne.toRingHom quarticEmbeddingThree.toRingHom
+      (quarticEmbeddingThree_zeta.trans (congrArg (fun z : ℂ ↦ z ^ 3) quarticEmbeddingOne_zeta).symm)
+  let hω : NormOneCharacterUnramifiedOutside ω ∅ := ⟨c₀, hc₀⟩
+  let c : unramifiedOutside F₈ T := ⟨c₀.val, fun v _ ↦ c₀.property v (by simp)⟩
+  let χ := sLocalNormOneCharacter T ω (hω.mono (Finset.empty_subset T))
+  have hccomp : normOneRestriction (sIdeleQuotientNorm F₈ T) (sIdeleRestriction F₈ T c) =
+      (⟨Circle.coeHom, continuous_subtype_val⟩ : Circle →ₜ* ℂ).comp χ := by
+    ext1 y
+    exact (sLocalNormOneCharacter_eq_sIdeleRestriction ω c hc₀ y).symm
+  obtain ⟨τ, hτ, hcτ⟩ := quarticBenchmark_normSection T c _ _
+    quarticEmbedding_places.1 quarticEmbedding_places.2.1 E₁ E₂ hE₁ hE₂ harch
+  refine ⟨ω, hω, sIdeleRestriction F₈ T c, τ, hccomp, hτ, hcτ,
+    horder quarticEmbedding_places.2.2, fun v x hx s ↦ ?_⟩
+  apply quarticLocalProfile E₁ E₂ c₀ c rfl harch v x hx
+  rw [he₁, he₂]
+  rfl
+
+local instance quarticRealization_cyclotomic : IsCyclotomicExtension {8} ℚ F₈ :=
+  CyclotomicField.isCyclotomicExtension 8 ℚ
+
+local notation "ζint" => (IsPrimitiveRoot.toInteger (IsCyclotomicExtension.zeta_spec 8 ℚ F₈))
+local notation "g₁" => (3 + (ζint - ζint ^ 3))
+local notation "g₂" => (3 - (ζint - ζint ^ 3))
+local notation "gPlus" => (2 + ζint)
+local notation "gMinus" => (2 - ζint)
+
+private theorem quarticBenchmark_placeData :
+    ∃ (S₀ T : Finset V₈) (p : Vℚ) (w₁ w₂ vPlus vMinus : T),
+      sLocalPrimaryPlaces T p = S₀ ∧ IsSaturatedPlaceSet S₀ ∧ S₀.card = 2 ∧
+      w₁.val ∈ S₀ ∧ w₂.val ∈ S₀ ∧ w₁ ≠ w₂ ∧
+      w₁.val.asIdeal = Ideal.span {g₁} ∧ w₂.val.asIdeal = Ideal.span {g₂} ∧
+      vPlus.val.asIdeal = Ideal.span {gPlus} ∧ vMinus.val.asIdeal = Ideal.span {gMinus} ∧
+      w₁.val.asIdeal.absNorm = 49 ∧ w₂.val.asIdeal.absNorm = 49 ∧
+      (∀ v ∈ ({vPlus, vMinus} : Set T), v.val.asIdeal.absNorm = 17) ∧
+      (∀ v ∈ ({vPlus, vMinus} : Set T), v.val ∉ S₀) := by
+  classical
+  obtain ⟨hI, hJ, hIJ⟩ := quarticPrimaryGenerator_ideals
+  obtain ⟨K, L, hK, hL, hKL, _, _, _, _, hk, hl⟩ :=
+    quarticBenchmark_distinct_primes_over_seventeen
+      (IsCyclotomicExtension.zeta_spec 8 ℚ F₈).toInteger_isPrimitiveRoot
+  obtain ⟨v₁, v₂, u₁, u₂, p, q, S, hv₁, hv₂, hu₁, hu₂, hvne, _, _, _, _, _, _, hs₀, _, _,
+    _, hP, hother⟩ :=
+    quarticFiniteStages (Ideal.span {g₁}) (Ideal.span {g₂}) K L hI hJ hK hL hIJ hKL
+      quarticBenchmark_primes_over_seven.1
+  let S₀ : Finset V₈ := {v₁, v₂}
+  let T : Finset V₈ := S₀ ∪ {u₁, u₂}
+  let w₁ : T := ⟨v₁, by simp [T, S₀]⟩
+  let w₂ : T := ⟨v₂, by simp [T, S₀]⟩
+  let vPlus : T := ⟨u₁, by simp [T]⟩
+  let vMinus : T := ⟨u₂, by simp [T]⟩
+  change sLocalPrimaryPlaces T p = S₀ at hP
+  change T \ S₀ = {u₁, u₂} at hother
+  have hwdist : w₁ ≠ w₂ := fun h ↦ hvne (congrArg Subtype.val h)
+  have h49₁ : w₁.val.asIdeal.absNorm = 49 := by
+    change v₁.asIdeal.absNorm = 49
+    rw [hv₁]
+    exact quarticPrimaryGenerator_norms.1
+  have h49₂ : w₂.val.asIdeal.absNorm = 49 := by
+    change v₂.asIdeal.absNorm = 49
+    rw [hv₂]
+    exact quarticPrimaryGenerator_norms.2
+  have h17 (v : T) (hv : v ∈ ({vPlus, vMinus} : Set T)) : v.val.asIdeal.absNorm = 17 := by
+    rcases Set.mem_insert_iff.mp hv with rfl | hv
+    · exact quarticBenchmark_primes_over_seventeen.2 _ (hu₁.symm ▸ hK)
+    · have h : v = vMinus := Set.mem_singleton_iff.mp hv
+      subst v
+      exact quarticBenchmark_primes_over_seventeen.2 _ (hu₂.symm ▸ hL)
+  have hvOutside (v : T) (hv : v ∈ ({vPlus, vMinus} : Set T)) : v.val ∉ S₀ := by
+    have hvPair : v.val ∈ ({u₁, u₂} : Finset V₈) := by
+      rcases Set.mem_insert_iff.mp hv with h | h
+      · simp [h, vPlus]
+      · simp [Set.mem_singleton_iff.mp h, vMinus]
+    rw [← hother] at hvPair
+    exact (Finset.mem_sdiff.mp hvPair).2
+  exact ⟨S₀, T, p, w₁, w₂, vPlus, vMinus, hP, hs₀, by simp [S₀, hvne],
+    by simp [S₀, w₁], by simp [S₀, w₂], hwdist, hv₁, hv₂, hu₁.trans hk, hu₂.trans hl,
+    h49₁, h49₂, h17, hvOutside⟩
+
+open scoped Classical in
+/-- The explicit quartic character realizes the repeated-primary-pole hypotheses of
+issue #7336. At one of the two selected places over seventeen, the eligible centers are
+infinite, their Euler values are unbounded, and no common shift clears the phases. -/
+theorem quarticBenchmark_orbitalExample :
+    ∃ (S₀ T : Finset V₈) (p : Vℚ) (w v : T) (ω : PontryaginDual C₁)
+      (hω : NormOneCharacterUnramifiedOutside ω ∅) (τ : ℝ≥0ˣ →ₜ* SIdeleQuotient F₈ T),
+      let χ := sLocalNormOneCharacter T ω (hω.mono (Finset.empty_subset T))
+      let A := {j : SLocalOrbitalIndex (S := T) (sLocalPrimaryPlaces T p) χ |
+        j.val.2 ≠ 0 ∧ w ∈ sLocalFinitePolePlaces j.val.1 ∧
+          1 < ‖finiteLocalEulerFactor v.val (sLocalFiniteRestriction v j.val.1)‖}
+      let t (j : SLocalOrbitalIndex (S := T) (sLocalPrimaryPlaces T p) χ) :=
+        (existsUnique_complexPower (j.val.1.comp τ)).exists.choose
+      sLocalPrimaryPlaces T p = S₀ ∧ IsSaturatedPlaceSet S₀ ∧ S₀.card = 2 ∧
+      Subsingleton (CommRing.Pic (Set.integer ((T \ S₀ : Finset V₈) : Set V₈) F₈)) ∧
+      w.val ∈ S₀ ∧ v.val ∉ S₀ ∧
+      w.val.asIdeal.absNorm = 49 ∧ v.val.asIdeal.absNorm = 17 ∧
+      (¬ ∃ k l : ℕ, 0 < k ∧ 0 < l ∧ v.val.asIdeal.absNorm ^ k = w.val.asIdeal.absNorm ^ l) ∧
+      ¬ IsOfFinOrder ω ∧ Function.RightInverse τ (sIdeleQuotientNorm F₈ T) ∧
+      ((fun j ↦ j.val.1) '' A).Infinite ∧
+      ¬ BddAbove ((fun j ↦ ‖finiteLocalEulerFactor v.val (sLocalFiniteRestriction v j.val.1)‖) '' A) ∧
+      ∃ u : (v.val.adicCompletion F₈)ˣ, ‖u.val‖ = (v.val.asIdeal.absNorm : ℝ)⁻¹ ∧
+        ¬ ∃ σ : ℂ, ∃ N : ℕ, 0 < N ∧ ∀ j ∈ A,
+          Complex.exp (N * (-(Real.log w.val.asIdeal.absNorm : ℂ) * (t j - σ))) = 1 ∧
+          sLocalFiniteRestriction v j.val.1 u ^ N =
+            Complex.exp (N * (-(Real.log v.val.asIdeal.absNorm : ℂ) * (t j - σ))) := by
+  classical
+  obtain ⟨S₀, T, p, w₁, w₂, vPlus, vMinus, hP, hs₀, hcard, hw₁, hw₂, hwdist,
+    hv₁, hv₂, hvPlus, hvMinus, h49₁, h49₂, h17, hvOutside⟩ := quarticBenchmark_placeData
+  obtain ⟨ω, hω, c, τ, hccomp, hτ, hcτ, horder, hprofile⟩ := quarticBenchmark_stageCharacter T
+  let χ := sLocalNormOneCharacter T ω (hω.mono (Finset.empty_subset T))
+  have hp (v : T) (x : 𝓞 F₈) (hx : v.val.asIdeal = Ideal.span {x}) (a : ℂ)
+      (ha : quarticAngularRatio (quarticEmbeddingOne (x : F₈)) ^ 3 /
+        quarticAngularRatio (quarticEmbeddingThree (x : F₈)) = a) : quarticStageProfile c v a :=
+    ha ▸ hprofile v x hx
+  have hminus (s : ℂ) := hp vMinus gMinus hvMinus quarticPhaseMinus
+    (quarticAngularRatio_prime_generators.2) s
+  have hplus (s : ℂ) := hp vPlus gPlus hvPlus quarticPhasePlus
+    (quarticAngularRatio_prime_generators.1) s
+  obtain ⟨v, hv, hinf, hunb, hclear⟩ :=
+    quarticBenchmark_orbitalExample_of_localEulerProfiles (sLocalPrimaryPlaces T p)
+      c χ hccomp τ hτ hcτ w₁ w₂ vPlus vMinus (by rwa [hP]) (by rwa [hP])
+      hwdist h49₁ h17
+      (fun w hw s ↦ by
+        rcases Set.mem_insert_iff.mp hw with h | hw
+        · subst w
+          simpa only [h49₁, Nat.cast_ofNat, one_mul] using
+            hp w₁ g₁ hv₁ 1 (quarticAngularRatio_primary_generators.1) s
+        · have h : w = w₂ := Set.mem_singleton_iff.mp hw
+          subst w
+          simpa only [h49₂, Nat.cast_ofNat, one_mul] using
+            hp w₂ g₂ hv₂ 1 (quarticAngularRatio_primary_generators.2) s)
+      (fun s ↦ by simpa only [h17 vPlus (by simp), Nat.cast_ofNat] using hplus s)
+      (fun s ↦ by simpa only [h17 vMinus (by simp), Nat.cast_ofNat] using hminus s)
+  have hinc : ¬ ∃ k l : ℕ, 0 < k ∧ 0 < l ∧ v.val.asIdeal.absNorm ^ k = w₁.val.asIdeal.absNorm ^ l := by
+    rw [h17 v hv, h49₁]
+    rintro ⟨k, l, hk, _, heq⟩
+    have hdvd : 17 ∣ (49 : ℕ) ^ l := heq ▸ dvd_pow_self 17 hk.ne'
+    exact (by decide : ¬ (17 : ℕ) ∣ 49) ((by decide : Nat.Prime 17).dvd_of_dvd_pow hdvd)
+  exact ⟨S₀, T, p, w₁, v, ω, hω, τ, hP, hs₀, hcard,
+    quarticBenchmark_sInteger_picard _, hw₁, hvOutside v hv, h49₁, h17 v hv, hinc,
+    horder, hτ, hinf, hunb, hclear⟩
+
+end QuarticRealization
+
+end RiemannMasullo.Isolated

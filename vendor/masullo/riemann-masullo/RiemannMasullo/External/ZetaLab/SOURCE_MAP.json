@@ -1,0 +1,824 @@
+{
+  "repository": "https://github.com/teal-sea/zeta-lab",
+  "revision": "a401821c9608526425f3d4cf7ff8e59bc37e1c79",
+  "files": [
+    {
+      "local": "HardyFirstZero/BoxSupport.lean",
+      "upstream": "hunts/hardy_first_zero/lean/HardyFirstZero/BoxSupport.lean",
+      "original_sha256": "b92b761c27449deb2b96d8a845dd6d53d6f1bd22985a480d583a22620701f1dd",
+      "ported_sha256": "ec67465422fec0235dcdbe968b8df55489e2ec81cf5d5f874b4691375c969496",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            5,
+            124
+          ],
+          "local": [
+            12,
+            131
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyFirstZero/Boxes.lean",
+      "upstream": "hunts/hardy_first_zero/lean/HardyFirstZero/Boxes.lean",
+      "original_sha256": "fe6334f2eaebcf706c519962dfa36919dacbe8abaa256ec4cd84168581ca05bc",
+      "ported_sha256": "5fe971cefe4aedbfaf23d2a1957a178024ca8f16d6528ee9cd412a0c61fcd8bd",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            837
+          ],
+          "local": [
+            11,
+            844
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyFirstZero/EulerMaclaurin.lean",
+      "upstream": "hunts/hardy_first_zero/lean/HardyFirstZero/EulerMaclaurin.lean",
+      "original_sha256": "dca2a608e66f7e095ecd4a25bee7da90de88cdc77a424ac2e8e562f28f064603",
+      "ported_sha256": "8b5ce0d0d3ff7a03e4ff74b7c1ec3f04370734f8cb173123c18e3bedac72c84a",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            6
+          ],
+          "local": [
+            9,
+            11
+          ]
+        },
+        {
+          "source": [
+            7,
+            488
+          ],
+          "local": [
+            15,
+            496
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyFirstZero/FirstZero.lean",
+      "upstream": "hunts/hardy_first_zero/lean/HardyFirstZero/FirstZero.lean",
+      "original_sha256": "277985ab298d1a6b9fe1acd74e3fe1b5eee8a4d88140c00088759c209bd9817c",
+      "ported_sha256": "6e391ffbd95d807bfc4462a48eb6d3393485daf1b4c6f028c798477707092123",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            103
+          ],
+          "local": [
+            11,
+            110
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyFirstZero/Phase.lean",
+      "upstream": "hunts/hardy_first_zero/lean/HardyFirstZero/Phase.lean",
+      "original_sha256": "4451c45cff2e7fb019ae851a9936b641842fc89d1de07a09c2c47ad82f4da378",
+      "ported_sha256": "99b1f32d45ab5c5007f39385088ed3d813a03de4905dd14846b33756d132b87d",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            6
+          ],
+          "local": [
+            8,
+            10
+          ]
+        },
+        {
+          "source": [
+            7,
+            527
+          ],
+          "local": [
+            14,
+            534
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyFirstZero/Spine.lean",
+      "upstream": "hunts/hardy_first_zero/lean/HardyFirstZero/Spine.lean",
+      "original_sha256": "970ee33563d6158b1a82ff29363de27b368fac1ce02662dbaedb166fbfb31e3d",
+      "ported_sha256": "fde22e5b88731102156e6d3ea757212f76cf8093ceeb91b43e41eda9293364e6",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            18
+          ],
+          "local": [
+            11,
+            25
+          ]
+        },
+        {
+          "source": [
+            20,
+            23
+          ],
+          "local": [
+            27,
+            30
+          ]
+        },
+        {
+          "source": [
+            25,
+            30
+          ],
+          "local": [
+            32,
+            37
+          ]
+        },
+        {
+          "source": [
+            32,
+            53
+          ],
+          "local": [
+            39,
+            60
+          ]
+        },
+        {
+          "source": [
+            55,
+            62
+          ],
+          "local": [
+            62,
+            69
+          ]
+        },
+        {
+          "source": [
+            65,
+            69
+          ],
+          "local": [
+            72,
+            76
+          ]
+        },
+        {
+          "source": [
+            71,
+            72
+          ],
+          "local": [
+            78,
+            79
+          ]
+        },
+        {
+          "source": [
+            75,
+            76
+          ],
+          "local": [
+            82,
+            83
+          ]
+        },
+        {
+          "source": [
+            78,
+            110
+          ],
+          "local": [
+            85,
+            117
+          ]
+        },
+        {
+          "source": [
+            112,
+            112
+          ],
+          "local": [
+            119,
+            119
+          ]
+        },
+        {
+          "source": [
+            114,
+            115
+          ],
+          "local": [
+            121,
+            122
+          ]
+        },
+        {
+          "source": [
+            117,
+            117
+          ],
+          "local": [
+            124,
+            124
+          ]
+        },
+        {
+          "source": [
+            119,
+            120
+          ],
+          "local": [
+            126,
+            127
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/Box2102.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/Box2102.lean",
+      "original_sha256": "42fd42ce783ba3e0b473e96778c6597dbfa1074a1353fe36d3b49c40b9336e6c",
+      "ported_sha256": "7a87b3d40034e3a7389e96cdc26d0af19f73234e37a8f4ceee28cb6faeb7964f",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            619
+          ],
+          "local": [
+            11,
+            626
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/Box2501.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/Box2501.lean",
+      "original_sha256": "cbf25bfa00ad51e08960a315d59a40f191287272a3228d6e35c2f177c01361be",
+      "ported_sha256": "9a55ed95db9989be4091aa98460d002b53dc97196b63567370a3eef798ccbd7d",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            792
+          ],
+          "local": [
+            11,
+            799
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/Box3042.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/Box3042.lean",
+      "original_sha256": "eae9946f08b46598e39479fe4b68b564a0209d8cccc90d471b58c583462dc4ca",
+      "ported_sha256": "03502327da55ede62023025f97b6df43bfe6e6c80cdc603b900c4c658b327446",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            781
+          ],
+          "local": [
+            11,
+            788
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/Box3293.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/Box3293.lean",
+      "original_sha256": "b4a894c3ba1c2ada2ed78af5032c27c938dca82e12f938682892fae325a17e65",
+      "ported_sha256": "452a22d6e7aa0647a4d030211d9a637a743d7b63c118d50d809973042f9c2a81",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            827
+          ],
+          "local": [
+            11,
+            834
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/Box3758.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/Box3758.lean",
+      "original_sha256": "55ea6de6a30f25bcd35ee3bc21e61c7d9c9df4e459020b34bfab4b3739eb7954",
+      "ported_sha256": "17709a89eab32f8d3b85f5296f8ae863b2bc2b2f7a4734659893b5cb79c6f04c",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            906
+          ],
+          "local": [
+            11,
+            913
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/Box4091.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/Box4091.lean",
+      "original_sha256": "03e8f3349bd4dc89cbdb57b39e24a55d33573d10931c94b012da3adbe1397fa4",
+      "ported_sha256": "c110fb0e5e0230932ac5043e077e3932b53f912ecbf33cf270a909f63c62f96f",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            1193
+          ],
+          "local": [
+            11,
+            1200
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/Box4332.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/Box4332.lean",
+      "original_sha256": "e2444cfe745a2ef604f346f64b5ce37995139a509f3512631c49284b7801ec2c",
+      "ported_sha256": "9f40ca810778737ab1fa91bd04eb7acba3a31a4f2cf9e9962dba4b542ecb563a",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            1033
+          ],
+          "local": [
+            11,
+            1040
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/Box4800.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/Box4800.lean",
+      "original_sha256": "b02ec8d6fc9f262955441ac938df760e01c5c5f5016f4d7efb1e962b63ef837a",
+      "ported_sha256": "379a52fea95a6de22f6bf9e2959745f588c9b27084e7a2c1a15b91f8c05a5728",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            1138
+          ],
+          "local": [
+            11,
+            1145
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/Box4977.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/Box4977.lean",
+      "original_sha256": "171b6382b036c8353a0b646ec9a2f4c0306ab1afb2c881a4714f2a64ff31725b",
+      "ported_sha256": "e5cde33dccaf8df8999a5c32375f005c79518300914cecb78f063db3a7eabb3f",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            1285
+          ],
+          "local": [
+            11,
+            1292
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/PhaseShort.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/PhaseShort.lean",
+      "original_sha256": "93a2c5675da6c10de558ff1086ac3eea9562e9885f425d42c45fb82f504cbd9e",
+      "ported_sha256": "4e9c0b3f0a00d3961eb63bd4343b7f1d561b33e08ccabf2ce5ca0c578345cbd5",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            284
+          ],
+          "local": [
+            11,
+            291
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/TenSupport.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/TenSupport.lean",
+      "original_sha256": "b1ab68102dd14412518a7b6ae3dc0ae402ee89932bcb88562e92ddc421ad82aa",
+      "ported_sha256": "8a9aef669c104c9a9ce89231dfea2fc2fdc4124621ae83357d70e294e66380d4",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            5,
+            234
+          ],
+          "local": [
+            12,
+            241
+          ]
+        }
+      ]
+    },
+    {
+      "local": "HardyTenZeros/TenZeros.lean",
+      "upstream": "hunts/hardy_ten_zeros/lean/HardyTenZeros/TenZeros.lean",
+      "original_sha256": "5e93d87d37d60bfc8a7245a09a6a780556fa7ed2abea7c7685b5c34b65a1536c",
+      "ported_sha256": "fbd696d41efebc05dcbedecb2d3699067d09b2f6ae8c7619530e7664ea03aa28",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            13,
+            67
+          ],
+          "local": [
+            20,
+            74
+          ]
+        }
+      ]
+    },
+    {
+      "local": "ZetaLean/HardyZ.lean",
+      "upstream": "lean/ZetaLean/HardyZ.lean",
+      "original_sha256": "21259011d07285653f190ba574140bed167e09f067c72d0bcc90446173dd9a21",
+      "ported_sha256": "cf94f067e5658f7faa4a48dcc27a4505882443768e0d9150574dde6e70a1a268",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            1
+          ],
+          "local": [
+            1,
+            1
+          ]
+        },
+        {
+          "source": [
+            2,
+            6
+          ],
+          "local": [
+            6,
+            10
+          ]
+        },
+        {
+          "source": [
+            7,
+            10
+          ],
+          "local": [
+            14,
+            17
+          ]
+        },
+        {
+          "source": [
+            11,
+            70
+          ],
+          "local": [
+            20,
+            79
+          ]
+        },
+        {
+          "source": [
+            72,
+            257
+          ],
+          "local": [
+            81,
+            266
+          ]
+        }
+      ]
+    },
+    {
+      "local": "ZetaLean/IntervalCExp.lean",
+      "upstream": "lean/ZetaLean/IntervalCExp.lean",
+      "original_sha256": "854ed3f83c75b44b4e0b2879eaf901155d5371b51f2a54ad585d0b11042b2db4",
+      "ported_sha256": "7f266fd212627c1e1a354b989efc9793e9c634e915db8f79e5ee7d02fef25a98",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            1
+          ],
+          "local": [
+            1,
+            1
+          ]
+        },
+        {
+          "source": [
+            2,
+            7
+          ],
+          "local": [
+            6,
+            11
+          ]
+        },
+        {
+          "source": [
+            11,
+            565
+          ],
+          "local": [
+            24,
+            578
+          ]
+        }
+      ]
+    },
+    {
+      "local": "ZetaLean/IntervalExp.lean",
+      "upstream": "lean/ZetaLean/IntervalExp.lean",
+      "original_sha256": "63dd29aa3810992ae9f705fdf52f04684d96c89d368aa74981217ae64bf80d83",
+      "ported_sha256": "b945b0798614fcaf257333db30a71c10b8a6f59d6c8e61ad859e4616e48588b8",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            5,
+            322
+          ],
+          "local": [
+            18,
+            335
+          ]
+        }
+      ]
+    },
+    {
+      "local": "ZetaLean/Rigor.lean",
+      "upstream": "lean/ZetaLean/Rigor.lean",
+      "original_sha256": "ed0337e17a0a02d5390ee565850ba6ff2a58cbcbb9fd1355561bf527bf38ced6",
+      "ported_sha256": "1840a8601fad3b1b9735cb39fdc3cb68f95247fd11c837dc3b1f685455340061",
+      "license": "MIT",
+      "unchanged_line_ranges": [
+        {
+          "source": [
+            1,
+            2
+          ],
+          "local": [
+            1,
+            2
+          ]
+        },
+        {
+          "source": [
+            4,
+            202
+          ],
+          "local": [
+            17,
+            215
+          ]
+        }
+      ]
+    }
+  ]
+}
