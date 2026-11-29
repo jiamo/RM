@@ -1,5 +1,12 @@
 # Where the content of the alpo.ge proof lies
 
+> **This trace refers to the original alpo.ge tree.** That tree is no longer vendored: since
+> commit `2f81b94cc`, `vendor/alpo` holds the community edition instead (see
+> `vendor/alpo/README.md`). The paths below hold at commit `24db32d17` of this repository, and on
+> the branch `original` of `leanprover-community/riemann-hypothesis`. The community edition is a
+> rewriting with different names; its main inequality is in
+> `src/New/Reduction/MainInequality.lean`.
+
 A read-only trace, made on 2026-11-23, through the live route of `everyCharacter` in the
 alpo.ge tree (`vendor/alpo/lean/src`). Nothing was compiled. Every claim is marked
 **[read]** (the code was read) or **[inferred]** (from definitions or names, without a full

@@ -2127,17 +2127,54 @@ tasks:
     title: "von Koch: RH implies psi(x) - x = O(x^(1/2) log^2 x), hence ChebyshevBoundForm <-> ZetaForm"
     latest_evidence: docs/goal/evidence/2026-11-23-m2-von-koch.md
     revalidation: docs/goal/evidence/2026-11-23-m2-von-koch.md
-    latest_update: "2026-11-23 DONE_STRONG. vendor/alpo/VonKoch.lean proves chebyshevBoundForm_of_zetaForm (ZetaForm -> ChebyshevBoundForm) and chebyshevBoundForm_iff_zetaForm, from the tree's unconditional explicitFormula_closed and zerosWindow_closed (87 modules, Mathlib-only) for the character mod 1. Under RH the zeroes sorted by floor |gamma| and each fibre covered by two unit windows give sum m_rho/|rho| <= 4 C_w log(T+2)(1 + log T); with T = u = n, |psi(n) - n| <= K sqrt(n)(1 + log n)^2. CI alpo-verify run 45132180014 on commit 9aecf137f: job analytic compiles 118 tree modules, 28 repository modules and both bridges; all 6 theorems of VonKoch.lean use only propext, Classical.choice, Quot.sound. A Lean-checked implication, outside the library (the tree has no licence); ChebyshevBoundForm itself is a consequence of the external proof, not a theorem here. Hypothesis hygiene: (1) direction: ChebyshevBoundForm -> ZetaForm is proved (zeta_of_chebyshevBound), this row is the converse; (2) strength: exactly RH; (3) non-triviality: ZetaForm has an external machine-checked proof (M3-ALPO-VERIFICATION); (4) attribution: H. von Koch, Sur la distribution des nombres premiers, Acta Math. 24 (1901), for psi(x) - x = O(x^(1/2) log^2 x) under RH."
+    latest_update: "2026-11-29 vendor/alpo/VonKoch.lean was removed with the original alpo.ge tree (commit 2f81b94cc). The proof and its CI check stand at commit 9aecf137f (alpo-verify run 45132180014), and M2-VON-KOCH-LIBRARY re-proves the implication inside the library, without any vendored tree. 2026-11-23 DONE_STRONG. vendor/alpo/VonKoch.lean proves chebyshevBoundForm_of_zetaForm (ZetaForm -> ChebyshevBoundForm) and chebyshevBoundForm_iff_zetaForm, from the tree's unconditional explicitFormula_closed and zerosWindow_closed (87 modules, Mathlib-only) for the character mod 1. Under RH the zeroes sorted by floor |gamma| and each fibre covered by two unit windows give sum m_rho/|rho| <= 4 C_w log(T+2)(1 + log T); with T = u = n, |psi(n) - n| <= K sqrt(n)(1 + log n)^2. CI alpo-verify run 45132180014 on commit 9aecf137f: job analytic compiles 118 tree modules, 28 repository modules and both bridges; all 6 theorems of VonKoch.lean use only propext, Classical.choice, Quot.sound. A Lean-checked implication, outside the library (the tree has no licence); ChebyshevBoundForm itself is a consequence of the external proof, not a theorem here. Hypothesis hygiene: (1) direction: ChebyshevBoundForm -> ZetaForm is proved (zeta_of_chebyshevBound), this row is the converse; (2) strength: exactly RH; (3) non-triviality: ZetaForm has an external machine-checked proof (M3-ALPO-VERIFICATION); (4) attribution: H. von Koch, Sur la distribution des nombres premiers, Acta Math. 24 (1901), for psi(x) - x = O(x^(1/2) log^2 x) under RH."
     open_boundary: ""
     milestone: M2
     depends_on:
       - M0-STATEMENTS
     rank: 50.5
     exit_criteria:
-      - "vendor/alpo proves ZetaForm -> ChebyshevBoundForm, compiled by vendor/alpo/tools/analytic.sh (CI job analytic) with only propext, Classical.choice, Quot.sound."
+      - "At commit 9aecf137f, vendor/alpo proves ZetaForm -> ChebyshevBoundForm, compiled by vendor/alpo/tools/analytic.sh (CI job analytic, run 45132180014) with only propext, Classical.choice, Quot.sound."
       - "With zeta_of_chebyshevBound: ChebyshevBoundForm <-> ZetaForm."
     required_gates:
-      - "bash vendor/alpo/tools/analytic.sh"
+      - "python3 scripts/goal_state.py validate"
+  - id: M2-VON-KOCH-LIBRARY
+    priority: P1
+    status: TODO_NEEDS_DESIGN
+    track: consequences
+    title: "von Koch inside the library: ZetaForm -> ChebyshevBoundForm from the library's own explicit formula and zero count"
+    latest_evidence: docs/goal/evidence/2026-11-23-m2-von-koch.md
+    latest_update: "2026-11-29 opened. M2-VON-KOCH proved the implication in vendor/alpo/VonKoch.lean from the original tree's explicitFormula_closed and zerosWindow_closed; that file left with the tree (commit 2f81b94cc). The route carries over: under RH every zero has re = 1/2, the zeroes are sorted by floor |gamma|, each fibre is covered by two unit windows, so sum m_rho/|rho| <= C log(T+2)(1 + log T), and with T = u = n, |psi(n) - n| <= K sqrt(n)(1 + log n)^2 <= K' n^(1/2+eps). The constants were checked by hand in the M2-VON-KOCH evidence. Hypothesis hygiene: as M2-VON-KOCH (direction: the converse of zeta_of_chebyshevBound; strength: exactly RH; non-triviality: the external proof; attribution: H. von Koch, Acta Math. 24 (1901))."
+    open_boundary: "Nothing done. Needed in the library, Mathlib-only: (1) a truncated explicit formula for psi at integers with an O(x log^2 x / T + log x) error, from RiemannHypothesis/ExplicitFormula.lean (its smoothed Perron formula is for -zeta'/zeta) or a new truncation; (2) a zero count in unit windows, from RiemannHypothesis/ZeroCount.lean and RvMCumulative.lean (multiplicities O(log |gamma|)); (3) the summation of M2-VON-KOCH. Then ChebyshevBoundForm is a library theorem under ZetaForm, and the 4 OPEN entries of docs/goal/conditional-theorems.txt that assume ChebyshevBoundForm follow from ZetaForm."
+    milestone: M2
+    depends_on:
+      - M2-VON-KOCH
+    rank: 50.45
+    exit_criteria:
+      - "The library proves ZetaForm -> ChebyshevBoundForm with only propext, Classical.choice, Quot.sound, listed in docs/goal/conditional-theorems.txt and pinned in scripts/revalidation.lean."
+      - "With zeta_of_chebyshevBound: ChebyshevBoundForm <-> ZetaForm, in the library."
+    required_gates:
+      - "lake build"
+      - "./scripts/audit.sh"
+      - "python3 scripts/goal_state.py validate"
+  - id: M2-UNCONDITIONAL
+    priority: P1
+    status: TODO_NEEDS_DESIGN
+    track: consequences
+    title: "Make the library's consequences of RH unconditional: join the community proof and the library in one Lean environment"
+    latest_evidence: docs/goal/conditional-theorems.txt
+    latest_update: "2026-11-29 opened. The community proof (vendor/alpo/riemann-hypothesis) proves riemannHypothesis : RiemannHypothesis, and ZetaForm is an abbrev for RiemannHypothesis, so a theorem whose only unproved hypothesis is ZetaForm or ZetaStripForm becomes unconditional once both are in one Lean environment. docs/goal/conditional-theorems.txt has 92 entries: 12 OPEN entries assume only ZetaStripForm (Lindelof's bound away from the line, the logarithm branch, the window counts on and off the line) and one assumes ZetaForm with a positive test function (Weil positivity); 19 assume RH-equivalent bounds (Chebyshev 4, Mertens 5, little Mertens 4, Liouville 4, Redheffer 2), 3 assume LindelofHypothesis and 1 EightyPercentOnCriticalLine, which follow only after M2-VON-KOCH-LIBRARY, M2-RH-MOEBIUS-BOUNDS and Lindelof on the line; 14 are ROUTE_CLOSED and 42 DEFINITIONAL. Some of the 12 are trivial under RH (speiserOffLineTransfer_of_zetaStripForm) or vacuous (exists_offLine_pos_im_of_not_zetaStripForm). Hypothesis hygiene: (1) direction: the theorems are ZetaForm -> X and the proof supplies ZetaForm; (2) strength: no new hypothesis, the external proof is used as a theorem; (3) non-triviality: ZetaForm has an external machine-checked proof (M3-ALPO-VERIFICATION); (4) attribution: the proof is L. Alpoege's, with Claude, in the Lean community's edition (Apache-2.0)."
+    open_boundary: "Nothing done. Design needed: (1) toolchain: the proof pins Lean v4.37.0-rc1, Mathlib 31ce06ea and Tau Ceti 2a9233e5; the library and vendor/zeta23 pin Lean v4.33.1 and Mathlib 0df444a3, 2,670 Mathlib commits (three months) older; either migrate the library and Zeta23 to the proof's pins, or wait for a common release; (2) the join: a separate Lean library that requires the proof as a Lake package and imports RiemannHypothesis, so that the library RiemannHypothesis keeps building no ZetaForm term and scripts/audit.sh keeps its check (docs/goal/goal-prompt.md); (3) CI cost: building the proof from source (alpo-verify job build) or a cache. The payoff grows with M2-VON-KOCH-LIBRARY and M2-RH-MOEBIUS-BOUNDS, so they come first. No local compilation."
+    milestone: M2
+    depends_on:
+      - M3-ALPO-VERIFICATION
+    rank: 50.46
+    exit_criteria:
+      - "A Lean library outside RiemannHypothesis imports the community proof and the library and states, without hypotheses, every theorem of docs/goal/conditional-theorems.txt whose only unproved hypothesis is ZetaForm or ZetaStripForm (through zeta_iff_zeta_strip), each with only propext, Classical.choice, Quot.sound."
+      - "The theorems that stay conditional are listed with the hypothesis that keeps them so."
+      - "scripts/audit.sh still checks that the library RiemannHypothesis builds no term of type ZetaForm."
+    required_gates:
+      - "./scripts/audit.sh"
       - "python3 scripts/goal_state.py validate"
   - id: M2-RH-MOEBIUS-BOUNDS
     priority: P1
@@ -2716,7 +2753,7 @@ tasks:
     title: "Prepare the unconditional classical library for Mathlib"
     latest_evidence: README.md
     latest_update: "2026-11-22 opened (track: the classical library, upstreamed). Much of the library is not in Mathlib: the prime number theorem with Mertens' theorems, the de la Vallee Poussin zero-free region, zero counting, Hardy's theorem, mean value theorems, the approximate functional equation, the argument principle on rectangles."
-    open_boundary: "Nothing done. Needs: (1) a list of candidate modules not already in Mathlib, in dependency order, each checked against current Mathlib; (2) Mathlib style: naming, docstrings, no repository-specific Props; (3) the licence of each piece (vendored Zeta23 and other Apache 2.0 sources keep their attribution; the alpo.ge tree has no licence and is excluded). Opening a Mathlib pull request is the maintainer's decision, not this row's."
+    open_boundary: "Nothing done. Needs: (1) a list of candidate modules not already in Mathlib, in dependency order, each checked against current Mathlib, against PrimeNumberTheoremAnd, and against src/Lib of the community proof (vendor/alpo/riemann-hypothesis: 495 files of background results that Mathlib lacks, among them primes in progressions, Polya-Vinogradov and a zero-density count), so that nothing is upstreamed twice; (2) Mathlib style: naming, docstrings, no repository-specific Props; (3) the licence of each piece (vendored Zeta23 and other Apache 2.0 sources keep their attribution; the alpo.ge tree has no licence and is excluded). Opening a Mathlib pull request is the maintainer's decision, not this row's."
     milestone: M1
     depends_on:
       - M0-STATEMENTS
@@ -4086,48 +4123,42 @@ tasks:
       - "lake build"
   - id: M3-ALPO-VERIFICATION
     priority: P1
-    status: IN_PROGRESS
+    status: DONE_STRONG
     track: research
-    title: "Verify the alpo.ge Lean tree (a claimed proof of RH and GRH, 2026-11-20): build it, check its statements and axioms, and check it against ZetaForm"
-    latest_evidence: vendor/alpo/README.md
-    latest_update: "2026-11-23 J. L. Nielsen, The Invalidity of Alpoege's Proof of the Riemann Hypothesis (dated 2026-11-20), argues the proof certifies a tautology because its geometry predicate is True, its lattice witnesses are rfl copies and its height is assigned. Checked in docs/alpo-proof-route.md: the facts hold, but the geometric layer is never eliminated, so the proof does not rest on it; the content is a prime-sum inequality from lattice estimates. He reports no kernel or axiom defect. 2026-11-22 (later) vendor/alpo/AnalyticBridge.lean also runs the tree's analytic theorem backwards, unconditionally: with a zero of zeta with re >= 1/2 (RiemannHypothesis.exists_riemannZeta_eq_zero_of_mem_strip, reflected by s -> 1 - s), exists_gt_rpow_mem_window gives, for 0 < theta < 1/2, a point with G1(y) > C y^theta in every window [Y, Y^(1+delta)] far enough out; frequently_gt_rpow gives G1 = Omega_+(y^theta); not_windowBound_of_lt_half shows the exponent 1/2 of WindowBound is sharp. tools/analytic.sh now compiles the 23 repository modules the bridge imports (tools/repo_closure.py). 2026-11-22 Independent verification reported by A. Sutherland (MIT, math.mit.edu/~drew/grh, as of 2026-11-22 04:35 UTC): all 175,187 modules compile, the five theorems use only the three standard axioms, leanchecker and lean4lean replay every module, the independent kernels nanoda and con-leche accept the full export, statement comparison passes; Lean default/paranoid kernel replay of the export still running then. The joined archive vendored here has the SHA-256 they checked (9631b4f0..., 239,275,554 bytes). Here: the analytic half (31 tree modules importing only Mathlib, Deduction.zeroFree_of_rpow_window) compiles in full with vendor/alpo/tools/analytic.sh (local run and CI job analytic), and vendor/alpo/AnalyticBridge.lean proves WindowBound -> ZetaForm, ZetaStripForm, EtaForm with standard axioms only; exposition vendor/alpo/riemann_hypothesis.pdf added. build.py fixed to pass -R src (module names now match Lake's). 2026-11-21: vendored unmodified (SHA256SUMS, remark.pdf); pins moved to Lean v4.33.1 / Mathlib 0df444a3; five repository modules compiled under them, the rest not yet rebuilt."
-    open_boundary: "The arithmetic half (WindowBound and its GRH form, paper (1.3)) is checked only through the full 175,187-module build: done independently, not here. Not run here: the full build (about 240-360 core-hours, 60-80 GB; vendor/alpo/tools/build.py only, never lake build: an unthrottled lake build panicked the host on 2026-11-20), Verify.lean, Bridge.lean, leanchecker --fresh Main. A pass rests on the kernels (independent kernels reported above) and on Mathlib's riemannZeta and DirichletCharacter.LFunction (EtaForm removes the latter for RH). This row verifies a claim; it does not accept it, and it does not close M4-RH."
+    title: "Verify the proof of RH and GRH for Dirichlet L-functions (Alpoege, 2026-11-20) in its community edition: provenance, a build from source, statements and axioms"
+    latest_evidence: docs/goal/evidence/2026-11-29-alpo-community-vendor.md
+    revalidation: docs/goal/evidence/2026-11-29-alpo-community-vendor.md
+    latest_update: "2026-11-29 DONE_STRONG. Source switched (commit 2f81b94cc): vendor/alpo/riemann-hypothesis is leanprover-community/riemann-hypothesis @ 450fa6a7 (tree 69ac8c25), Apache-2.0, the community's edition (the readable edition of lsernau/grh-lean, a rewriting of the original; about 300,000 lines; Lean v4.37.0-rc1, Mathlib 31ce06ea, Tau Ceti 2a9233e5). The original tree (published without a licence; this repository is public) was removed with its tools and bridges; it stays at commit 24db32d17 and on the community's branch original. scripts/vendor_provenance.sh --remote passes. CI alpo-verify run 46272433556 on 2f81b94cc: job provenance passed; job build, on a standard runner with only Mathlib's prebuilt cache, compiled all 803 modules under src (Lib 497, New 304, Statements, Main) and 2,501 Tau Ceti modules from source (Build completed successfully, 24905 jobs; no Replayed or Fetched module; no sorry), and vendor/alpo/tools/check.sh reported the five theorems with only propext, Classical.choice, Quot.sound; Check.lean also elaborates example : RiemannHypothesis := riemannHypothesis, and Mathlib's RiemannHypothesis and riemannZeta are textually identical at 31ce06ea and at the library's 0df444a3. Static scan of src: no axiom, native_decide, unsafe, opaque, skipKernelTC, run_cmd or #eval; sorry only in Challenge.lean (not a build target). Evidence and adversarial revalidation: docs/goal/evidence/2026-11-29-alpo-community-vendor.md. An external machine-checked proof, built here; not a theorem of the library (M2-UNCONDITIONAL). Earlier, on the original tree: 2026-11-23 J. L. Nielsen's critique answered (docs/alpo-proof-route.md); 2026-11-22 the analytic half compiled in CI and AnalyticBridge.lean proved WindowBound -> ZetaForm, ZetaStripForm, EtaForm, and unconditionally that the bound fails below the exponent 1/2. Independent verification of the original reported by A. Sutherland (MIT, math.mit.edu/~drew/grh, as of 2026-11-22): all 175,187 modules compile, standard axioms only, leanchecker and lean4lean replay every module, nanoda and con-leche accept the export, statement comparisons pass."
+    open_boundary: ""
     milestone: M3
     depends_on:
       - M0-STATEMENTS
     rank: 51
     exit_criteria:
-      - "vendor/alpo/lean is byte-identical to the archive published at alpo.ge (vendor/alpo/tools/provenance.sh passes) and vendor/alpo/tools/scan.sh passes."
-      - "The analytic half compiles in full and vendor/alpo/AnalyticBridge.lean proves WindowBound -> ZetaForm, ZetaStripForm, EtaForm, and unconditionally that the window bound fails for every exponent below 1/2 (not_windowBound_of_lt_half), with only propext, Classical.choice, Quot.sound (vendor/alpo/tools/analytic.sh; CI job analytic)."
-      - "All 175,187 modules compile with vendor/alpo/tools/build.py under Lean v4.33.1 and Mathlib 0df444a3."
-      - "vendor/alpo/Verify.lean passes: the five theorems of Main have exactly the advertised types, compared as kernel terms, and depend only on propext, Classical.choice, Quot.sound."
-      - "vendor/alpo/Bridge.lean compiles with the same three axioms: ZetaForm, ZetaStripForm and EtaForm follow from the tree's riemannHypothesis; the tree's RiemannZetaZerosOnLine is ZetaForm (Iff.rfl); and ZetaStripForm and EtaForm follow a second time from the tree's GRH theorem through the character mod 1, without riemannHypothesis."
-      - "leanchecker --fresh Main passes."
-      - "The verdict is recorded in an evidence file. A pass is recorded as an external machine-checked proof, not as a theorem of this repository; M4-RH is not closed by this row."
+      - "vendor/alpo/riemann-hypothesis is the tree of its pinned upstream commit (scripts/vendor_provenance.sh --remote passes, locally and in CI job provenance)."
+      - "The tree builds from source in CI (alpo-verify, job build) with only Mathlib's prebuilt cache, and the build log contains no sorry."
+      - "vendor/alpo/Check.lean compiles against it (vendor/alpo/tools/check.sh): riemannHypothesis has type RiemannHypothesis, of which ZetaForm is an abbrev, and the five theorems depend only on propext, Classical.choice, Quot.sound."
+      - "The verdict is recorded in an evidence file with an adversarial revalidation note. A pass is recorded as an external machine-checked proof, not as a theorem of this repository; joining it with the library is M2-UNCONDITIONAL."
     required_gates:
-      - "bash vendor/alpo/tools/provenance.sh"
-      - "bash vendor/alpo/tools/scan.sh"
-      - "bash vendor/alpo/tools/analytic.sh"
-      - "python3 -I vendor/alpo/tools/build.py --root vendor/alpo/lean"
-      - "(cd vendor/alpo/lean && lake env lean ../Verify.lean)"
-      - "bash vendor/alpo/tools/bridge.sh"
+      - "bash scripts/vendor_provenance.sh --remote"
+      - "gh workflow run alpo-verify"
+      - "python3 scripts/goal_state.py validate"
   - id: M3-ALPO-MINING
     priority: P1
     status: IN_PROGRESS
     track: research
-    title: "Mine the alpo.ge proof: reuse its unconditional analytic number theory, connect it to this repository's statements, and map its arithmetic half"
-    latest_evidence: docs/alpo-proof-route.md
-    latest_update: "2026-11-23 The explicit formula and zero windows are now used: vendor/alpo/VonKoch.lean proves von Koch (M2-VON-KOCH, CI run 45132180014). docs/alpo-proof-route.md traces, read-only, where the content of everyCharacter lies: zeroFreeAll_of_topG takes two of its three inputs from closed theorems (level_gm_le_on_family_scales, formB); the third, families satisfying ChainTied, gives per word ASK(u) <= MAIN(u) + err (a von Mangoldt-weighted prime sum against its main term) from the 11 real inequalities of SizeData2, proved in linkGLOBAL_of from Hermitian-lattice slope inequalities (FrameF) and pairing-norm and valuation bounds (DivClausesR, DivInputsR). The geometric layer (anyGeometry = True, GeoCl) is never eliminated; the height h cancels by design (ScaleFree). This answers J. L. Nielsen, The Invalidity of Alpoege's Proof of the Riemann Hypothesis (dated 2026-11-20): his facts hold, his inference does not. 2026-11-22 opened (track: mining the alpo.ge proof). Done: AnalyticBridge.lean proves WindowBound -> ZetaForm, ZetaStripForm, EtaForm through the tree's analytic half (Landau's window theorem), and, unconditionally, that the window bound fails below the exponent 1/2 (not_windowBound_of_lt_half, frequently_gt_rpow); all compiled in CI. Catalogued, Mathlib-only: the truncated explicit formula and the zero count in unit windows for primitive Dirichlet characters (87 modules; used by M2-VON-KOCH), the classical zero-free region and log-derivative region (Formalism.ZF; this repository has its own zeroFreeRegion). Read: riemann_hypothesis.pdf and a set of reading notes (the analytic deduction matches WindowBound exactly; the exponent 1/2 comes from balancing two errors, x/m and m, at m ~ x^(1/2) theta lifts)."
-    open_boundary: "Open: (0) below the final step mapped in docs/alpo-proof-route.md, the arithmetic layer that proves the 11 clauses for the actual families (FrameF, DivInputsR, CountF, LossBounds) is not yet mapped down to Mathlib; (1) a map from the paper's sections (theta-tower lifts, periods, arithmetic slopes, Galois cohomology kernels, the final inequality of Section 5) to the tree's Lean declarations; (2) a catalogue of the tree's further Mathlib-only results with import-closure sizes, and bridges for those this repository can use; (3) the window theorem for general character families (GRH) against Dirichlet L-function statements, if the repository states any. Constraints: the tree has no licence, so everything stays in vendor/alpo; never lake build the tree; no local compilation, CI only."
+    title: "Read the proof in its community edition: map its argument to its Lean files, and catalogue what this repository and Mathlib can reuse"
+    latest_evidence: vendor/alpo/README.md
+    latest_update: "2026-11-29 Re-scoped to the community edition (vendor/alpo/riemann-hypothesis, commit 2f81b94cc), which has its own GUIDE.md (reading order, glossary, Theorems A, B and C combined in star_inequality), INDEX.md (results with sources) and CONTENTS.md. Mining the original tree is closed: it was removed from vendor/alpo, and docs/alpo-proof-route.md (its trace, which answers J. L. Nielsen) now says that its paths refer to commit 24db32d17. Earlier, on the original tree: 2026-11-23 VonKoch.lean (M2-VON-KOCH, CI run 45132180014) and the route trace (the content is ASK(u) <= MAIN(u) + err, a prime-sum inequality from Hermitian-lattice slope and pairing-norm estimates; the geometric layer is never eliminated); 2026-11-22 AnalyticBridge.lean (WindowBound -> ZetaForm, ZetaStripForm, EtaForm, and unconditionally no window bound below the exponent 1/2) and a catalogue of Mathlib-only results."
+    open_boundary: "Open: (1) a map from the argument of the community edition (GUIDE.md; src/New/Reduction/Zeros/Criterion, the one-sided criterion; src/New/Reduction/MainInequality.lean, star_inequality from Theorems A, B, C) to its Lean files and, as far as names allow, to the steps of docs/alpo-proof-route.md; (2) a catalogue of src/Lib (495 files of background results) against Mathlib and this library, as input to M1-MATHLIB-UPSTREAM; (3) bridges for the results this repository can use, which need the common toolchain of M2-UNCONDITIONAL. Constraints: never build the tree locally; CI only."
     milestone: M3
     depends_on:
       - M0-STATEMENTS
     rank: 51.5
     exit_criteria:
-      - "vendor/alpo/README.md maps the paper's sections to the tree's Lean modules and catalogues the reusable Mathlib-only results with their import-closure sizes."
-      - "Every bridge in vendor/alpo compiles in CI (vendor/alpo/tools/analytic.sh) with only propext, Classical.choice, Quot.sound."
+      - "A note in docs maps the argument of the community edition to its Lean files and to the steps of docs/alpo-proof-route.md."
+      - "The reusable results of src/Lib are catalogued against Mathlib and this library, each with its file."
     required_gates:
-      - "bash vendor/alpo/tools/analytic.sh"
       - "python3 scripts/goal_state.py validate"
   - id: M3-GEOMETRY
     priority: P1

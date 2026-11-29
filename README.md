@@ -8,58 +8,79 @@ theorem, moments of `ζ`, and the proportion of zeroes on the critical line.
 **Goal.** The hypothesis itself is now proved, externally (below). The repository works on
 what comes after it, in four tracks:
 
-1. **The consequences of RH.** Theorems of the form `ZetaForm → X`, such as von Koch's
-   `ψ(x) − x = O(x^{1/2} log² x)`, make the criteria below equivalences.
-2. **Mining the alpo.ge proof.** Reuse its analytic number theory and connect it to these
-   statements.
-3. **The unconditional classical library.** Prepare it for Mathlib.
-4. **What RH does not settle.** Simple zeroes, pair correlation, moments.
+1. **The consequences of RH, made unconditional.**
+   * About a dozen theorems of the library assume RH directly: Lindelöf's bound away from the
+     critical line, the zero counts in windows, and Weil positivity. With the external proof,
+     they hold.
+   * The larger part is still to be proved: `ZetaForm → X` for von Koch's bound inside the
+     library, the Mertens, Liouville and Redheffer bounds, and Lindelöf on the line.
+   * Then the proof and the library are joined in one Lean environment (task-board row
+     `M2-UNCONDITIONAL`).
+2. **The unconditional classical library, for Mathlib.** Before upstreaming, check what Mathlib,
+   PrimeNumberTheoremAnd and the proof's own `Lib` already have.
+3. **What RH does not settle.** Simple zeroes, pair correlation, moments.
+4. **Reading the proof.** Use the community edition, with its guide and index.
 
-## Status: the hypothesis has a machine-checked proof (alpo.ge, 2026-11-20)
+## Status: the hypothesis has a machine-checked proof (Alpöge, 2026-11-20)
 
-On 20 November 2026 a Lean proof of the Riemann hypothesis, and of GRH for Dirichlet
-`L`-functions, was published at alpo.ge by L. Alpöge, with Claude. See the
-[announcement](vendor/alpo/remark.pdf) and the
-[55-page exposition](vendor/alpo/riemann_hypothesis.pdf). Its main theorem is
-`theorem riemannHypothesis : RiemannHypothesis`. That is Mathlib's statement, which this
-repository calls `ZetaForm`.
+**The proof.**
+* On 20 November 2026 L. Alpöge, with Claude, published at alpo.ge a Lean proof of the Riemann
+  hypothesis and of GRH for Dirichlet `L`-functions.
+* Its main theorem is `theorem riemannHypothesis : RiemannHypothesis`. That is Mathlib's
+  statement, which this repository calls `ZetaForm`.
+* The Lean community now maintains it as
+  [`leanprover-community/riemann-hypothesis`](https://github.com/leanprover-community/riemann-hypothesis),
+  under Apache 2.0. Its `main` branch is a rewriting of the original, the "readable edition":
+  about 300,000 lines, against the original's 175,187 modules. It keeps the original's five
+  statements.
+* The community's comparator checks that it proves exactly those statements, with only
+  `propext`, `Classical.choice` and `Quot.sound`, and that the Lean kernel and nanoda accept it.
 
-**Independent verification.** A. Sutherland (MIT) checked the proof independently; his page is
-`math.mit.edu/~drew/grh`, and the results below are as of 2026-11-22 04:35 UTC.
+**Independent verification of the original.** A. Sutherland (MIT) reported the following on
+`math.mit.edu/~drew/grh`, as of 2026-11-22:
+* all 175,187 modules compile, and the five theorems use only the three standard axioms;
+* `leanchecker` and `lean4lean` replay every module;
+* the independent kernels nanoda and con-leche accept the full export;
+* two statement comparisons pass against a challenge file that imports only Mathlib;
+* a sandboxed rebuild reproduces the export byte for byte.
 
-* All 175,187 modules compile. The five headline theorems use only `propext`,
-  `Classical.choice` and `Quot.sound`.
-* The Lean kernel (`leanchecker`) and `lean4lean` replay every module.
-* The independent kernels nanoda and con-leche accept the full export.
-* Two independent statement comparisons confirm all five theorems against a challenge file
-  that imports only Mathlib.
-* A sandboxed rebuild reproduces the export byte for byte.
-* Still running at that time: the Lean default and paranoid kernels on the export, and
-  `lake comparator`.
+**What this repository has checked** ([`vendor/alpo`](vendor/alpo/README.md)).
 
-**What this repository has checked** ([`vendor/alpo`](vendor/alpo)):
+The community edition:
+* The vendored edition is, byte for byte, the tree of its pinned upstream commit. This is
+  checked by [`scripts/vendor_provenance.sh`](scripts/vendor_provenance.sh), in CI as well.
+* CI builds it from source, using only Mathlib's prebuilt cache (workflow
+  [`alpo-verify`](.github/workflows/alpo-verify.yml), run 46272433556, 2026-11-29).
+  * All 803 modules of the tree and 2,501 Tau Ceti modules compile, with no `sorry`.
+  * The five theorems use only `propext`, `Classical.choice` and `Quot.sound`
+    ([`vendor/alpo/Check.lean`](vendor/alpo/Check.lean)).
+  * Details: [`docs/goal/evidence/2026-11-29-alpo-community-vendor.md`](docs/goal/evidence/2026-11-29-alpo-community-vendor.md).
 
-* The tree is vendored byte-identical to the archive Sutherland verified (joined SHA-256
-  `9631b4f0…`). CI checks the provenance and runs a static scan.
-* The analytic half of the proof is compiled in CI and connected to our statements.
-  [`AnalyticBridge.lean`](vendor/alpo/AnalyticBridge.lean) proves that a one-sided window bound
-  on the smoothed prime sum implies `ZetaForm`, `ZetaStripForm` and `EtaForm`. For `ζ`,
-  therefore, the arithmetic half has to be trusted for that one statement only.
-* The same file proves, unconditionally, that no such bound holds with an exponent below `1/2`.
-* [`VonKoch.lean`](vendor/alpo/VonKoch.lean) proves von Koch's theorem from the tree's
-  unconditional explicit formula and zero count: `ZetaForm → ChebyshevBoundForm`, hence
-  `ChebyshevBoundForm ↔ ZetaForm` (`ψ(N) − N = O(N^{1/2+ε})`). It is compiled in CI.
-* [`docs/alpo-proof-route.md`](docs/alpo-proof-route.md) traces where the proof's content lies.
-  It answers the objection that its geometric layer is vacuous: that layer is never used, and
+The original tree, until commit `24db32d17`:
+* The analytic half of the proof was compiled in CI.
+* A one-sided window bound on the smoothed prime sum was shown to imply `ZetaForm`,
+  `ZetaStripForm` and `EtaForm`. Unconditionally, no such bound holds with an exponent below
+  `1/2`.
+* Von Koch's theorem was proved from the tree's explicit formula: `ZetaForm →
+  ChebyshevBoundForm`, hence `ChebyshevBoundForm ↔ ZetaForm`. That was CI run 45132180014; row
+  `M2-VON-KOCH-LIBRARY` re-proves it inside the library.
+* [`docs/alpo-proof-route.md`](docs/alpo-proof-route.md) traces where that tree's content lies.
+  It answers the objection that the geometric layer is vacuous: that layer is never used, and
   the content is a prime-sum inequality proved from lattice estimates.
-* The full 175,187-module build has **not** been repeated here (240–360 core-hours). It runs in
-  the manual workflow [`alpo-verify`](.github/workflows/alpo-verify.yml) on a large self-hosted
-  runner, with [`Verify.lean`](vendor/alpo/Verify.lean) and
-  [`Bridge.lean`](vendor/alpo/Bridge.lean).
 
-The proof is external. This repository's own library contains no term of type `ZetaForm`, and
-[`scripts/audit.sh`](scripts/audit.sh) checks that none appears. Theorems below that assume a
-hypothesis are still recorded as conditional. Details: [`vendor/alpo/README.md`](vendor/alpo/README.md).
+**The library itself.** The proof is external: this repository's own library contains no term
+of type `ZetaForm`, and [`scripts/audit.sh`](scripts/audit.sh) checks that none appears.
+Theorems below that assume a hypothesis are still recorded as conditional.
+
+**A second claim, kept for reference** ([`vendor/masullo`](vendor/masullo/README.md)).
+* *The claim.* A. M. Masullo's *The Music of the Primes* (20 November 2026, a 940-page human
+  draft) claims GRH for the Hecke L-functions of every number field, by a trace formula in the
+  line of Connes.
+* *What the formalization found.* The crowdsourced formalization, `mccorvie/riemann-masullo`,
+  has reduced the claim to one statement. In Lean that statement is proved equivalent to GRH
+  itself.
+* *What is kept here.* A snapshot of the formalization. The manuscript is recorded by hash,
+  not copied. Nothing here depends on it, and nothing in it is compiled.
 
 ## The statement and its equivalent forms
 
@@ -140,16 +161,16 @@ lake build
 Because of the last check, the line between conditional and unconditional results is enforced
 by the machine, not by docstrings.
 
-For the alpo.ge tree, see [`vendor/alpo/README.md`](vendor/alpo/README.md):
+For the vendored proof, see [`vendor/alpo/README.md`](vendor/alpo/README.md):
 
 ```bash
-bash vendor/alpo/tools/provenance.sh   # hashes, byte-identical tree (minutes)
-bash vendor/alpo/tools/analytic.sh     # analytic half, AnalyticBridge, VonKoch (minutes; needs
-                                       # `lake exe cache get` in vendor/alpo/lean first)
+bash scripts/vendor_provenance.sh --remote   # each vendored snapshot is its pinned upstream tree
+gh workflow run alpo-verify                  # builds the proof from source in CI, then checks axioms
 ```
 
-**Never run `lake build` inside `vendor/alpo/lean`.** Lake cannot cap its parallelism, and on
-this tree an unthrottled build crashed the machine. Use `vendor/alpo/tools/build.py` instead.
+**Do not build anything under `vendor/alpo` or `vendor/masullo` locally.** These are large
+builds. Lake cannot cap its parallelism, and an unthrottled build of the original tree crashed
+the machine. They are built in CI only.
 
 ## Layout
 
@@ -158,7 +179,8 @@ this tree an unthrottled build crashed the machine. Use `vendor/alpo/tools/build
 | [`RiemannHypothesis/`](RiemannHypothesis) | the library (236 modules); see [`docs/layout.md`](docs/layout.md) |
 | [`Challenge.lean`](Challenge.lean), [`Solution.lean`](Solution.lean) | the statement of record and its solution (the three equivalences) |
 | [`vendor/zeta23`](vendor/zeta23) | the Zeta23 library: more than two thirds of the zeroes are simple and on the critical line (Apache 2.0) |
-| [`vendor/alpo`](vendor/alpo) | the alpo.ge proof and this repository's checks of it |
+| [`vendor/alpo`](vendor/alpo) | the proof of RH and GRH for Dirichlet L-functions: the community edition (Apache 2.0), and this repository's checks of it |
+| [`vendor/masullo`](vendor/masullo) | a snapshot of the Lean formalization of Masullo's GRH draft (reference only; not built) |
 | [`scripts/`](scripts) | audit, conditional-theorem manifest, task-board tools |
 | [`docs/goal/`](docs/goal) | the goal prompt and the task board |
 

@@ -3,35 +3,52 @@
 This is the single, stable, agent-neutral protocol for active goal work in this
 repository.
 
-**The goal, since 2026-11-22.** The Riemann hypothesis has a machine-checked proof:
-the alpo.ge Lean tree of 2026-11-20, verified independently (`vendor/alpo/README.md`,
-row `M3-ALPO-VERIFICATION`). This repository did not produce that proof and does not
-re-prove it. Its goal is what comes after the hypothesis, in four tracks:
+**The goal, since 2026-11-29.**
+* The Riemann hypothesis has a machine-checked proof by L. Alpöge, with Claude
+  (2026-11-20). The Lean community maintains it as `leanprover-community/riemann-hypothesis`
+  (Apache 2.0), vendored in `vendor/alpo/riemann-hypothesis`; see `vendor/alpo/README.md` and
+  row `M3-ALPO-VERIFICATION`.
+* This repository did not produce that proof and does not re-prove it.
+* Its goal is what comes after the hypothesis, in four tracks:
 
-1. **Consequences of RH.** Prove the classical theorems of the form `ZetaForm → X`
-   (von Koch, Littlewood, Montgomery, …). The repository's criteria `X → ZetaForm`
-   then become equivalences, and the external proof becomes usable
-   (`M2-VON-KOCH`, `M2-RH-MOEBIUS-BOUNDS`, `M2-LINDELOF-FROM-RH`).
-2. **Mining the alpo.ge proof.** Understand it and reuse it. That covers its
-   analytic half (Landau's window theorem) and its unconditional analytic number
-   theory (explicit formula, zero counts, zero-free regions). It also covers the
-   structure of its arithmetic half. All of it is connected to this repository's
-   statements in `vendor/alpo` and compiled in CI (`M3-ALPO-MINING`).
-3. **The unconditional classical library, upstreamed.** Keep it `sorry`-free and
-   prepare its pieces for Mathlib (`M1-MATHLIB-UPSTREAM`).
-4. **Questions RH does not settle.** Simple zeroes, pair correlation and the GUE
-   conjecture, moments (`M2-PAIR-CORRELATION`).
+1. **The consequences of RH, made unconditional** (the main track).
+   * **What `docs/goal/conditional-theorems.txt` holds** (92 entries):
+     * 12 OPEN entries assume only `ZetaStripForm`, and one assumes `ZetaForm` together with a
+       test-function argument;
+     * 19 assume the RH-equivalent bounds (Chebyshev, Mertens, Liouville, Redheffer);
+     * 3 assume Lindelöf;
+     * 14 belong to closed routes;
+     * 42 have only definitional hypotheses.
+   * **First, prove more consequences in the library.** These are conditional on `ZetaForm`
+     and need no migration:
+     * von Koch, from the library's own explicit formula (`M2-VON-KOCH-LIBRARY`);
+     * the Mertens, Liouville and Redheffer bounds (`M2-RH-MOEBIUS-BOUNDS`);
+     * Lindelöf on the line (`M2-LINDELOF-FROM-RH`);
+     * Littlewood's `S(T)` bound, and Montgomery.
+   * **Then join the external proof and the library** in one Lean environment, so that they
+     become unconditional (`M2-UNCONDITIONAL`).
+2. **The unconditional classical library, upstreamed.** Keep it `sorry`-free and prepare its
+   pieces for Mathlib. First check what Mathlib, PrimeNumberTheoremAnd and the proof's own
+   `src/Lib` already have (`M1-MATHLIB-UPSTREAM`).
+3. **Questions RH does not settle.** Simple zeroes, pair correlation and the GUE conjecture,
+   moments (`M2-PAIR-CORRELATION`).
+4. **Reading the proof.** Understand it in the community edition, using its `GUIDE.md` and
+   `INDEX.md`, and reuse what fits (`M3-ALPO-MINING`). Mining the original alpo.ge tree is
+   closed. It was removed from `vendor/alpo` at commit `2f81b94cc`, and its trace,
+   `docs/alpo-proof-route.md`, refers to the history.
 
 Two rules carry over unchanged, and the status vocabulary below encodes them:
 
 * a row is `DONE_STRONG` only when **Lean checks a proof**. A literature claim, a
   mathlib theorem, an external proof and a `Prop` statement are all weaker forms of
   evidence, and are labelled as such;
-* the external proof does not enter the library. No term of type `ZetaForm` is
-  built here (`scripts/audit.sh` checks this), and a theorem that assumes
-  `ZetaForm` stays listed in `docs/goal/conditional-theorems.txt`. Such a theorem
-  is an unconditional *implication*. Its conclusion is a consequence of the
-  external proof, not a result proved here.
+* the external proof does not enter the library `RiemannHypothesis`. No term of type
+  `ZetaForm` is built there (`scripts/audit.sh` checks this), and a theorem that assumes
+  `ZetaForm` stays listed in `docs/goal/conditional-theorems.txt`. Such a theorem is an
+  unconditional *implication*. Its conclusion is a consequence of the external proof, not a
+  result proved here.
+  * `M2-UNCONDITIONAL` will join the proof and the library in a separate Lean library, which
+    imports both. Its design must keep this rule and this check for `RiemannHypothesis` itself.
 
 A row whose goal the external proof has made moot is `SUPERSEDED`.
 
@@ -152,10 +169,13 @@ The Riemann hypothesis: every nontrivial zero of the Riemann zeta function has
 real part `1/2`. In this repository the statement of record is
 `RiemannHypothesis.ZetaForm` (equivalent, by `RiemannHypothesis.Main`, to the
 strip form and to the Dirichlet-eta form). It has an external machine-checked
-proof (alpo.ge, 2026-11-20; `vendor/alpo`). The former north-star row `M4-RH` is
-therefore `SUPERSEDED`. The north star is now the four tracks at the top of this
-file: the consequences of RH, mining the alpo.ge proof, the classical library and
-its upstreaming, and the questions RH does not settle.
+proof (Alpöge, 2026-11-20). Its community edition is vendored in
+`vendor/alpo/riemann-hypothesis`. The former north-star row `M4-RH` is therefore
+`SUPERSEDED`. The north star is now the four tracks at the top of this file:
+* making the consequences of RH unconditional;
+* the classical library and its upstreaming;
+* the questions RH does not settle;
+* reading the proof.
 
 ## 2. Work loop
 
@@ -211,7 +231,7 @@ M1 classical results, 1896–1914 (PNT, zero-free region, Hardy, Bohr–Landau),
    and their upstreaming to Mathlib
 M2 modern results, 1942–1989, and the consequences of RH (von Koch, Littlewood,
    Montgomery)
-M3 the alpo.ge proof: verification and mining
+M3 the proof (community edition): verification and reading
 M4 the Riemann hypothesis itself (proved externally; M4-RH superseded)
 ```
 
